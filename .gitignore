@@ -25,3 +25,15 @@ __marimo__/
 Thumbs.db
 .vscode/
 .idea/
+
+*.cov
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex(busy)
+*.synctex.gz
+*.toc
+*.bbl
+*.blg
