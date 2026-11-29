@@ -35,10 +35,34 @@ Abstract here
 \section{Introduction}
 
 \subsection{Clustering Problem and Its Applications}
+The clustering problem involves partitioning a data sample into a number of groups. Each group contains some data points, that is a cluster. It is usually demanded that the \textit{differences} between members of a cluster are minimized and pairs of clusters are maximized.
 
-\subsection{Related Works}
+However, the word \textit{differences} here can be interpreted differently across studies. Some define mathematical formulas to measure differences and others focus more on designing procedural methods whose characteristics align with the overall objectives.
+
+Clustering has many applications such as anomaly detection, recommender systems, image segmentation, etc. Taking an online video-sharing platform as an example, the videos recommendation feature can be implemented using clustering algorithms. Each user is represented by a data point containing information such as age, gender, previously watched categories, etc. Then, users are grouped into clusters using a clustering technique such as k-NN. Finally, videos are cross-recommended among users of the same cluster.
+
+\subsection{Related Work}
+There are many clustering algorithms which are categorized into different types, namely spectral clustering, density-based clustering, hierarchical clustering, etc. We will review main ideas and some limitations of several clustering algorithms, including DBSCAN++'s predecessor - DBSCAN.
+
+DBSCAN is a density-based clustering algorithm that first computes densities for each data point - the number of neighboring points. Then, points with densities above a threshold are treated as \textit{core points}. The core points form a neighborhood graph. In other words, core points that are neighboring points form a connected component. The number of graph components is the number of clusters. Even though DBSCAN time complexity is $O(n\log n)$ in dimension of $1$ or $2$, its worst case is $O(n^2)$ in higher dimensions. A quadratic runtime in high-dimension data sample can be a nuisance for some applications such as 3D image segmentation (3D MRI, CT scan, etc.).
+
+Some previous attempts to improve DBSCAN runtime involve designing specialized data structures such as KD-Trees and Cover Trees. Despite experiments showing they can improve query times via indexing the data sample, these data structures are theoretically linear in worst cases. Hence, no significant improvement has been made for DBSCAN.
+
+Another approach is using ANN - Approximate Nearest Neighbor which can reach sub-linear queries. This requires reducing dimensions, using metric spaces (commonly Euclidean distance or cosine similarity) and indexing just like KD-Trees mentioned above. However, as the name suggests, the method can not guarantee solutions with exact match from that of classical DBSCAN which can be a problem in some applications that require precision and deterministic like anomaly/fraud detection.
+
+Given some limitations and attempts aiming to improve DBSCAN quadratic runtime, DBSCAN++ was proposed as to improve DBSCAN worst-case runtime to sub-quadratic while maintaining statistical consistency guarantees.
 
 \subsection{Main Contributions}
+\subsubsection{Technical Contribution}
+DBSCAN++ was introduced by modifying DBSCAN density calculation step for only a subset of $m \ll n$ data points rather than all $n$ points. This would make the worst-case time complexity reduce from $O(n^2)$ to $O(mn)$, that is sub-quadratic.
+
+Selecting a small subset of $n$ data points is crucially important, hence the paper proposes two methods: \textit{uniform sampling} and \textit{greedy $K$-center sampling}. Additionally, the authors observe that restricting the number of candidate core points acts as a form of implicit regularization, making the algorithm less sensitive to hyperparameter tuning than classical DBSCAN.
+
+\subsubsection{Theoretical Contributions}
+Unlike heuristic or approximate nearest neighbor (ANN) speedups that lack formal guarantees, the paper proves that DBSCAN++ retains statistical consistency. Specifically, the authors characterize the explicit trade-off between computational cost (controlled by $m$) and statistical estimation rates. They prove that, up to a certain threshold of $m$, DBSCAN++ attains the same \textit{minimax-optimal estimation rates} as classical DBSCAN while requiring significantly fewer density queries.
+
+\subsubsection{Empirical Contributions}
+The authors evaluate DBSCAN++ across both synthetic benchmarks (such as 3D Gaussian mixtures) and real-world datasets, comparing it against classical DBSCAN and other fast clustering baselines. The experiments confirm that DBSCAN++ achieves substantial runtime speedups and scales sub-quadratically in practice, while matching—and in some cases outperforming—classical DBSCAN in clustering quality due to reduced parameter sensitivity.
 
 \section{Proposed Solution}
 
