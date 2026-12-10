@@ -82,7 +82,68 @@ The authors evaluate DBSCAN++ across both synthetic benchmarks (such as 3D Gauss
 
 \subsubsection{Scope and Scale}
 
+This work replicates the main empirical evaluation of DBSCAN++~\cite{jang2019dbscan}, comparing the standard DBSCAN against DBSCAN++ with both uniform and greedy $K$-center initialization. The replication covers four aspects of the original work: (i) the scalability of runtime with dataset size on a synthetic Gaussian mixture (Figure~1); (ii) the trade-off between the sampling ratio $m/n$, clustering quality, runtime, and the number of detected outliers (Figure~4); (iii) robustness to the bandwidth $\varepsilon$ and the best scores attained by each method (Figures~6 and~7); and (iv) runtime comparison on the real datasets (Figure~8). Clustering quality is measured with the Adjusted Rand Index (ARI) and Adjusted Mutual Information (AMI) against ground-truth labels.
+
+Note that two peripheral evaluations from the original paper are excluded: the qualitative image segmentation illustration (Figure~5) and the FLANN-based approximate nearest-neighbor comparison (Appendix~A, Figure~9).
+
+Beyond the replication, we extend the evaluation to three additional public datasets to examine how DBSCAN++ behaves on data not considered by the original authors.
+
 \subsubsection{Datasets and Environmental Configuration}
+
+\paragraph{Benchmark datasets.}
+We use the 13 datasets of the original paper, listed in Table~\ref{tab:paper-datasets}. Datasets (A)--(K) are used for measuring both clustering quality and runtime, while Fashion-MNIST (L) and CelebA (M) are used for runtime only. They are obtained from public sources, including scikit-learn, OpenML, the UCI repository, Kaggle, and the companion website of \emph{The Elements of Statistical Learning}.
+
+\begin{table}[ht]
+\centering
+\caption{Datasets from the original paper as used in this replication ($n$: samples, $D$: features, $c$: classes).}
+\label{tab:paper-datasets}
+\begin{tabular}{llrrr}
+\hline
+ID & Dataset & $n$ & $D$ & $c$ \\
+\hline
+A & Iris & 150 & 4 & 3 \\
+B & Wine & 178 & 13 & 3 \\
+C & Spambase & 4{,}601 & 57 & 2 \\
+D & Image Segmentation & 210 & 19 & 7 \\
+E & MNIST (PCA) & 60{,}000 & 20 & 10 \\
+F & Libras Movement & 360 & 90 & 15 \\
+G & Mobile Price & 2{,}000 & 20 & 4 \\
+H & Zoo & 101 & 16 & 7 \\
+I & Seeds & 210 & 7 & 3 \\
+J & Letter Recognition & 20{,}000 & 16 & 26 \\
+K & Phonemes & 4{,}509 & 256 & 5 \\
+L & Fashion-MNIST & 60{,}000 & 784 & -- \\
+M & CelebA attributes & 10{,}000 & 40 & -- \\
+\hline
+\end{tabular}
+\end{table}
+
+Preprocessing is kept minimal. Categorical features are converted to numeric codes, MNIST is reduced to 20 dimensions with PCA, and CelebA is represented by the 40 binary attributes of 10{,}000 randomly sampled images. No feature scaling is applied to these datasets during data preparation.
+
+Two differences from Figure~3 of the original paper should be noted. First, the paper reports $n = 1{,}401$ for Spam without describing how this subset was obtained, so we use the full Spambase dataset. Second, the paper lists Seeds with $D = 19$ and $c = 7$, whereas the public dataset has 7 features and 3 classes; we use the latter.
+
+\paragraph{Additional datasets.}
+The extension uses three Kaggle datasets that differ in size, dimensionality, and application domain (Table~\ref{tab:new-datasets}).
+
+\begin{table}[ht]
+\centering
+\caption{Additional datasets used in the extended evaluation.}
+\label{tab:new-datasets}
+\begin{tabular}{llrrr}
+\hline
+Dataset & Domain & $n$ & $D$ & $c$ \\
+\hline
+Dry Bean & Seed morphology & 13{,}611 & 16 & 7 \\
+HAR Smartphones & Motion sensors & 10{,}299 & 561 & 6 \\
+Stellar (SDSS17) & Astronomy & 99{,}999 & 8 & 3 \\
+\hline
+\end{tabular}
+\end{table}
+
+For HAR, the original training and test splits are merged, since clustering is unsupervised, and the subject identifier is removed. For SDSS17, only the physical measurements (sky coordinates, five photometric bands, and redshift) are kept, and records with invalid sentinel values are discarded.
+
+\paragraph{Environmental configuration.}
+All experiments are implemented in Python using NumPy, pandas, and scikit-learn. Following the original paper, we fix $\mathit{minPts} = 10$. A random seed of 42 is used for data preparation to support reproducibility. Experiments were run on a laptop with an Intel Core i7-11800H CPU, 16 GB of RAM and Windows 11, using Python 3.14 and scikit-learn 1.9.1.
 
 \subsection{Replication Results}
 
@@ -91,5 +152,8 @@ The authors evaluate DBSCAN++ across both synthetic benchmarks (such as 3D Gauss
 \subsection{Evaluation on New Datasets}
 
 \section{Conclusions}
+
+\bibliographystyle{plain}
+\bibliography{references}
 
 \end{document}
