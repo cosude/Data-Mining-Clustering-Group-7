@@ -39,6 +39,21 @@ _INIT_ALIASES = {
 }
 
 
+def compute_subsample_size(n: int, d: int, p: float = 0.1) -> int:
+    """Subsample size ``m = p * n^(D / (D + 4))`` suggested by the paper's theory.
+
+    Args:
+        n: Dataset size.
+        d: Feature dimensionality ``D``.
+        p: Scale factor.
+
+    Returns:
+        Integer ``m`` clipped to ``[1, n]``.
+    """
+    m = int(np.ceil(p * n ** (d / (d + 4))))
+    return max(1, min(m, n))
+
+
 def uniform_init(n: int, m: int, random_state: Optional[int] = None) -> np.ndarray:
     """Sample ``m`` distinct indices uniformly at random from ``range(n)``.
 

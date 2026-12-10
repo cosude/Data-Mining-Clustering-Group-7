@@ -195,14 +195,14 @@ def wandb_run(
 
     Automatically falls back to a no-op stub if ``enabled=False``, if ``wandb``
     is not installed, or if no API key / saved netrc login is available (so
-    Molab or grader Run-All executions never hang waiting for interactive login).
+    Colab or grader Run-All executions never hang waiting for interactive login).
 
     Args:
         project: Public W&B project name.
         name: Human-readable run name.
         group: Experiment group name (e.g., ``"exp01_hyperparameter_robustness"``).
         config: Hyperparameter/configuration dictionary to record.
-        enabled: Explicit opt-in flag (typically bound to a marimo checkbox).
+        enabled: Explicit opt-in flag (typically bound to a notebook checkbox).
 
     Yields:
         Active ``wandb.Run`` object or a ``_NoOpRun`` stub.
