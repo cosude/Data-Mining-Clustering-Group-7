@@ -1,0 +1,16 @@
+\begin{table}
+\caption{Synthetic 3D Gaussian mixture scalability runtimes (ms) reproducing Figure 1.}
+\label{tab:fig1_scalability}
+\begin{tabular}{rrrrrrrr}
+\toprule
+log2_n & n & m & dbscan_ms & uniform_ms & kcenter_ms & speedup_uniform & speedup_kcenter \\
+\midrule
+12 & 4096 & 4 & 27.02 & 2.40 & 1.62 & 11.27 & 16.64 \\
+13 & 8192 & 5 & 78.17 & 4.65 & 3.60 & 16.82 & 21.72 \\
+14 & 16384 & 7 & 216.93 & 8.97 & 10.39 & 24.19 & 20.87 \\
+15 & 32768 & 9 & 664.92 & 18.19 & 23.45 & 36.56 & 28.35 \\
+16 & 65536 & 12 & 2048.97 & 42.35 & 63.83 & 48.39 & 32.10 \\
+17 & 131072 & 16 & 6538.19 & 95.31 & 152.85 & 68.60 & 42.77 \\
+\bottomrule
+\end{tabular}
+\end{table}

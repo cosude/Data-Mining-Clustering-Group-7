@@ -7,6 +7,7 @@
 \usepackage{graphicx}
 \usepackage{textcomp}
 \usepackage{xcolor}
+\usepackage{booktabs, multirow}
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 \begin{document}
@@ -82,7 +83,7 @@ The authors evaluate DBSCAN++ across both synthetic benchmarks (such as 3D Gauss
 
 \subsubsection{Scope and Scale}
 
-This work replicates the main empirical evaluation of DBSCAN++~\cite{jang2019dbscan}, comparing the standard DBSCAN against DBSCAN++ with both uniform and greedy $K$-center initialization. The replication covers four aspects of the original work: (i) the scalability of runtime with dataset size on a synthetic Gaussian mixture (Figure~1); (ii) the trade-off between the sampling ratio $m/n$, clustering quality, runtime, and the number of detected outliers (Figure~4); (iii) robustness to the bandwidth $\varepsilon$ and the best scores attained by each method (Figures~6 and~7); and (iv) runtime comparison on the real datasets (Figure~8). Clustering quality is measured with the Adjusted Rand Index (ARI) and Adjusted Mutual Information (AMI) against ground-truth labels.
+This work replicates the main empirical evaluation of DBSCAN++~\cite{jang2019dbscanpp}, comparing the standard DBSCAN against DBSCAN++ with both uniform and greedy $K$-center initialization. The replication covers four aspects of the original work: (i) the scalability of runtime with dataset size on a synthetic Gaussian mixture (Figure~1); (ii) the trade-off between the sampling ratio $m/n$, clustering quality, runtime, and the number of detected outliers (Figure~4); (iii) robustness to the bandwidth $\varepsilon$ and the best scores attained by each method (Figures~6 and~7); and (iv) runtime comparison on the real datasets (Figure~8). Clustering quality is measured with the Adjusted Rand Index (ARI) and Adjusted Mutual Information (AMI) against ground-truth labels.
 
 Note that two peripheral evaluations from the original paper are excluded: the qualitative image segmentation illustration (Figure~5) and the FLANN-based approximate nearest-neighbor comparison (Appendix~A, Figure~9).
 
@@ -90,7 +91,7 @@ Beyond the replication, we extend the evaluation to three additional public data
 
 \subsubsection{Datasets and Environmental Configuration}
 
-\paragraph{Benchmark datasets.}
+\paragraph{Benchmark datasets}
 We use the 13 datasets of the original paper, listed in Table~\ref{tab:paper-datasets}. Datasets (A)--(K) are used for measuring both clustering quality and runtime, while Fashion-MNIST (L) and CelebA (M) are used for runtime only. They are obtained from public sources, including scikit-learn, OpenML, the UCI repository, Kaggle, and the companion website of \emph{The Elements of Statistical Learning}.
 
 \begin{table}[ht]
@@ -122,7 +123,7 @@ Preprocessing is kept minimal. Categorical features are converted to numeric cod
 
 Two differences from Figure~3 of the original paper should be noted. First, the paper reports $n = 1{,}401$ for Spam without describing how this subset was obtained, so we use the full Spambase dataset. Second, the paper lists Seeds with $D = 19$ and $c = 7$, whereas the public dataset has 7 features and 3 classes; we use the latter.
 
-\paragraph{Additional datasets.}
+\paragraph{Additional datasets}
 The extension uses three Kaggle datasets that differ in size, dimensionality, and application domain (Table~\ref{tab:new-datasets}).
 
 \begin{table}[ht]
@@ -142,10 +143,412 @@ Stellar (SDSS17) & Astronomy & 99{,}999 & 8 & 3 \\
 
 For HAR, the original training and test splits are merged, since clustering is unsupervised, and the subject identifier is removed. For SDSS17, only the physical measurements (sky coordinates, five photometric bands, and redshift) are kept, and records with invalid sentinel values are discarded.
 
-\paragraph{Environmental configuration.}
+\paragraph{Environmental configuration}
 All experiments are implemented in Python using NumPy, pandas, and scikit-learn. Following the original paper, we fix $\mathit{minPts} = 10$. A random seed of 42 is used for data preparation to support reproducibility. Experiments were run on a laptop with an Intel Core i7-11800H CPU, 16 GB of RAM and Windows 11, using Python 3.14 and scikit-learn 1.9.1.
 
 \subsection{Replication Results}
+
+\subsubsection{Robustness to Hyperparameters}
+For each of datasets (A)--(K), we sweep the bandwidth $\varepsilon$ over 50 evenly spaced values inside the interval plotted in Figure~6 of Jang \& Jiang~\cite{jang2019dbscanpp}, with $\mathrm{minPts}=10$ fixed for all methods. DBSCAN is the scikit-learn implementation. DBSCAN++ uses the subsample size $m$ listed in Figure~3 of the paper, which is shared by both initializations. Uniform initialization is repeated with 10 random seeds, and we report the mean and standard error; $K$-center initialization is deterministic and starts from the first data point, as in Algorithm~3 of the paper. For each algorithm, the best $\varepsilon$ is the one that maximizes ARI, and AMI is read at that same $\varepsilon$. The signed relative deviation from the paper is $\Delta\% = 100\,(\text{ours}-\text{paper})/\text{paper}$.
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\columnwidth, height=0.88\textheight, keepaspectratio]{results/figures/exp01_fig6_eps_robustness.pdf}
+    \caption{Reproduced $\varepsilon$-sweep robustness curves (ARI and AMI) across datasets (A)--(K) with $\mathrm{minPts}=10$, corresponding to Figure~6 of Jang \& Jiang~\cite{jang2019dbscanpp}. Shaded bands around DBSCAN++ (Uniform) denote $\pm 1$ standard error over 10 seeds.}
+    \label{fig:exp01_robustness}
+\end{figure}
+
+Figure~\ref{fig:exp01_robustness} shows that the main qualitative claim of the paper is reproduced: DBSCAN is accurate only inside a narrow window of $\varepsilon$ and then collapses, whereas DBSCAN++ degrades gradually. On Iris, DBSCAN falls to zero beyond $\varepsilon\approx1.65$, while $K$-center keeps a stable plateau up to $\varepsilon\approx3.6$. On Wine, DBSCAN is informative only for $\varepsilon\lesssim 70$, but both DBSCAN++ variants stay above zero over the whole range up to $500$, and $K$-center remains near its peak until $\varepsilon\approx 400$. On Mobile, DBSCAN never exceeds an ARI of about $0.05$, while DBSCAN++ reaches $0.33$ (Uniform) and $0.41$ ($K$-center) near $\varepsilon\approx 270$--$300$ and stays positive up to $\varepsilon\approx 700$. Similar wider-and-higher profiles appear on Images, MNIST, Libras, Seeds and Letters. The explanation given in the paper is consistent with our curves: with fewer core points, there are fewer ``bridges'' that merge distant components, so the sweep reaches the single-cluster regime (score near zero) only at much larger $\varepsilon$.
+
+The advantage is not universal. On Zoo, DBSCAN has a broad window ($\varepsilon\approx1.5$--$2.2$) and is better than Uniform inside it, so DBSCAN++ mainly helps by shifting the usable range to larger $\varepsilon$. On Spam, the three curves are almost indistinguishable and DBSCAN++ brings no visible robustness gain. On Phonemes, Uniform has a higher and wider peak than DBSCAN, but $K$-center is erratic: its ARI is low over most of the range and rises again at the largest $\varepsilon$, a behavior not seen in the paper's curves.
+
+\paragraph{Agreement with the reported scores}
+Table~\ref{tab:fig7_comparison} compares our best scores with Figure~7 of the paper, and Table~\ref{tab:exp01_additional_metrics} adds supplementary metrics at the same operating points. Excluding Spam (see below), 29 of the 60 reproduced values are within $\pm10\%$ of the paper. Some match almost exactly: the deterministic DBSCAN ARI on Iris, Images, Zoo and Letters is within $0.1\%$, and $K$-center ARI is identical on Iris and Wine, which indicates that the data pipeline, the metric computation and the $K$-center initialization behave like the authors'. The ranking claims are only partly reproduced. Counting the 22 metrics (11 datasets, ARI and AMI), DBSCAN++ with Uniform initialization beats DBSCAN on 15 (paper: 17) and DBSCAN++ with $K$-center beats DBSCAN on 16 (paper: 21). $K$-center has the highest ARI on 8 of 11 datasets, but it is not ``consistently better than both'' as stated in the paper: DBSCAN wins on Spam, and Uniform wins on MNIST and Phonemes.
+
+\begin{table*}[!t]
+\centering
+\caption{Peak clustering performance (ARI and AMI) compared against Figure~7 of Jang \& Jiang~\cite{jang2019dbscanpp}. Bold indicates the best reproduced score per dataset; $\Delta\%$ denotes signed relative deviation from the paper.}
+\label{tab:fig7_comparison}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{llrrrrrrr}
+\toprule
+& & & \multicolumn{3}{c}{\textbf{ARI}} & \multicolumn{3}{c}{\textbf{AMI}} \\
+\cmidrule(lr){4-6} \cmidrule(lr){7-9}
+\textbf{Dataset} & \textbf{Algorithm} & \textbf{Best $\varepsilon$} & \textbf{Ours} & \textbf{Paper} & \textbf{$\Delta\%$} & \textbf{Ours} & \textbf{Paper} & \textbf{$\Delta\%$} \\
+\midrule
+\multirow{3}{*}{(A) iris}
+ & DBSCAN   &   1.00 & 0.5681 & 0.5681 &  0.0\% & 0.7316 & 0.5768 & +26.8\% \\
+ & Uniform  &   1.12 & 0.4998 & 0.6163 & -18.9\% & 0.5861 & 0.6449 &  -9.1\% \\
+ & K-Center &   1.37 & \textbf{0.6634} & 0.6634 &  0.0\% & \textbf{0.7508} & 0.7301 &  +2.8\% \\
+\midrule
+\multirow{3}{*}{(B) wine}
+ & DBSCAN   &  30.61 & 0.2986 & 0.2851 &  +4.7\% & 0.3619 & 0.3587 &  +0.9\% \\
+ & Uniform  & 183.67 & 0.3080 & 0.3254 &  -5.3\% & 0.3690 & 0.3605 &  +2.3\% \\
+ & K-Center &  40.82 & \textbf{0.3694} & 0.3694 &  0.0\% & \textbf{0.4221} & 0.4148 &  +1.7\% \\
+\midrule
+\multirow{3}{*}{(C) spam$^\dagger$}
+ & DBSCAN   &  10.21 & \textbf{0.1413} & 0.2851 & -50.4\% & \textbf{0.0853} & 0.3587 & -76.2\% \\
+ & Uniform  &  12.25 & 0.1401 & 0.3254 & -57.0\% & 0.0738 & 0.3605 & -79.5\% \\
+ & K-Center &  14.29 & 0.1190 & 0.3694 & -67.8\% & 0.0750 & 0.4148 & -81.9\% \\
+\midrule
+\multirow{3}{*}{(D) images}
+ & DBSCAN   &  49.18 & 0.2922 & 0.2922 &  0.0\% & \textbf{0.5270} & 0.4938 &  +6.7\% \\
+ & Uniform  &  67.76 & 0.3185 & 0.2701 & +17.9\% & 0.4936 & 0.4289 & +15.1\% \\
+ & K-Center &  67.76 & \textbf{0.3783} & 0.3853 &  -1.8\% & 0.5005 & 0.5600 & -10.6\% \\
+\midrule
+\multirow{3}{*}{(E) mnist}
+ & DBSCAN   & 551.02 & 0.0830 & 0.0844 &  -1.6\% & 0.2245 & 0.1743 & +28.8\% \\
+ & Uniform  & 551.02 & \textbf{0.2626} & 0.1097 & +139.3\% & \textbf{0.4305} & 0.3774 & +14.1\% \\
+ & K-Center & 673.47 & 0.2419 & 0.1416 & +70.9\% & 0.4255 & 0.3152 & +35.0\% \\
+\midrule
+\multirow{3}{*}{(F) libras}
+ & DBSCAN   &   1.00 & 0.0851 & 0.0939 &  -9.4\% & 0.2904 & 0.2170 & +33.8\% \\
+ & Uniform  &   1.01 & 0.1231 & 0.1380 & -10.8\% & 0.3123 & 0.3033 &  +3.0\% \\
+ & K-Center &   1.33 & \textbf{0.1883} & 0.2095 & -10.1\% & \textbf{0.4461} & 0.4461 &  -0.0\% \\
+\midrule
+\multirow{3}{*}{(G) mobile}
+ & DBSCAN   & 294.90 & 0.0486 & 0.0551 & -11.8\% & 0.1427 & 0.2123 & -32.8\% \\
+ & Uniform  & 272.45 & 0.3296 & 0.1741 & +89.3\% & 0.4251 & 0.2585 & +64.5\% \\
+ & K-Center & 294.90 & \textbf{0.4086} & 0.1091 & +274.6\% & \textbf{0.4597} & 0.2418 & +90.1\% \\
+\midrule
+\multirow{3}{*}{(H) zoo}
+ & DBSCAN   &   2.04 & 0.6846 & 0.6846 &  0.0\% & 0.6890 & 0.6347 &  +8.6\% \\
+ & Uniform  &   2.27 & 0.5253 & 0.6729 & -21.9\% & 0.5811 & 0.6356 &  -8.6\% \\
+ & K-Center &   2.49 & \textbf{0.7302} & 0.7340 &  -0.5\% & \textbf{0.7481} & 0.7456 &  +0.3\% \\
+\midrule
+\multirow{3}{*}{(I) seeds}
+ & DBSCAN   &   1.10 & 0.3825 & 0.4041 &  -5.3\% & 0.4426 & 0.4403 &  +0.5\% \\
+ & Uniform  &   1.29 & 0.5230 & 0.4991 &  +4.8\% & 0.5625 & 0.4843 & +16.2\% \\
+ & K-Center &   1.65 & \textbf{0.5598} & 0.4402 & +27.2\% & \textbf{0.5700} & 0.5057 & +12.7\% \\
+\midrule
+\multirow{3}{*}{(J) letters}
+ & DBSCAN   &   2.84 & 0.0622 & 0.0623 &  -0.1\% & 0.4309 & 0.3823 & +12.7\% \\
+ & Uniform  &   2.65 & 0.1075 & 0.0488 & +120.4\% & \textbf{0.4630} & 0.3956 & +17.0\% \\
+ & K-Center &   2.65 & \textbf{0.1232} & 0.0901 & +36.7\% & 0.3939 & 0.3841 &  +2.6\% \\
+\midrule
+\multirow{3}{*}{(K) phonemes}
+ & DBSCAN   &  32.76 & 0.4869 & 0.5101 &  -4.5\% & 0.6480 & 0.6475 &  +0.1\% \\
+ & Uniform  &  37.24 & \textbf{0.6547} & 0.5541 & +18.1\% & \textbf{0.7336} & 0.6259 & +17.2\% \\
+ & K-Center &  34.80 & 0.3558 & 0.5364 & -33.7\% & 0.5015 & 0.6452 & -22.3\% \\
+\bottomrule
+\multicolumn{9}{l}{\scriptsize $^\dagger$Paper Figure~7 duplicates row~(B) \textit{wine} in row~(C) \textit{spam}; see discrepancy analysis.}
+\end{tabular}
+\end{table*}
+
+\begin{table*}[!t]
+\centering
+\caption{Additional supervised (NMI, ACC) and unsupervised (Silhouette, Davies--Bouldin, Calinski--Harabasz) clustering metrics evaluated at each algorithm's optimal $\varepsilon$ from Table~\ref{tab:fig7_comparison}. Arrows indicate whether higher ($\uparrow$) or lower ($\downarrow$) is better.}
+\label{tab:exp01_additional_metrics}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{llrrrrrrr}
+\toprule
+\textbf{Dataset} & \textbf{Algorithm} & \textbf{NMI $\uparrow$} & \textbf{ACC $\uparrow$} & \textbf{Sil. $\uparrow$} & \textbf{DB $\downarrow$} & \textbf{CH $\uparrow$} & \textbf{\#Clust.} & \textbf{\#Out.} \\
+\midrule
+\multirow{3}{*}{(A) iris}
+ & DBSCAN   & 0.7337 & 0.6667 & 0.6867 & 0.3828 & 502.82 & 2 & 0 \\
+ & Uniform  & 0.3584 & 0.5400 & 0.2929 & 0.7788 &  86.92 & 2 & 0 \\
+ & K-Center & 0.7540 & 0.8533 & 0.5415 & 0.6536 & 516.40 & 3 & 0 \\
+\midrule
+\multirow{3}{*}{(B) wine}
+ & DBSCAN   & 0.3753 & 0.4438 & 0.2939 & 2.4754 &  80.13 & 4 & 43 \\
+ & Uniform  & 0.4813 & 0.6742 & 0.4745 & 0.5322 & 439.45 & 3 & 0 \\
+ & K-Center & 0.4259 & 0.6573 & 0.6569 & 0.4788 & 505.43 & 2 & 0 \\
+\midrule
+\multirow{3}{*}{(C) spam}
+ & DBSCAN   & 0.0873 & 0.5116 &  0.2350 & 1.3522 & 132.05 & 15 & 1,115 \\
+ & Uniform  & 0.0811 & 0.5249 & -0.3083 & 1.0273 & 261.61 & 34 & 0 \\
+ & K-Center & 0.0791 & 0.4375 & -0.2008 & 1.0391 & 179.68 & 57 & 0 \\
+\midrule
+\multirow{3}{*}{(D) images}
+ & DBSCAN   & 0.5568 & 0.4143 & 0.0890 & 1.6162 & 16.07 & 7 & 47 \\
+ & Uniform  & 0.5783 & 0.5143 & 0.2377 & 1.4367 & 28.99 & 8 & 0 \\
+ & K-Center & 0.5278 & 0.5476 & 0.2652 & 1.3725 & 28.14 & 8 & 0 \\
+\midrule
+\multirow{3}{*}{(E) mnist}
+ & DBSCAN   & 0.2268 & 0.1394 & -0.3353 & 1.6070 &   98.98 &  55 & 35,360 \\
+ & Uniform  & 0.4086 & 0.2521 & -0.0087 & 2.5944 &  568.67 & 121 & 0 \\
+ & K-Center & 0.4260 & 0.3162 &  0.0641 & 2.3395 & 1,610.16 &  35 & 0 \\
+\midrule
+\multirow{3}{*}{(F) libras}
+ & DBSCAN   & 0.3302 & 0.1639 & 0.0049 & 2.0400 & 21.94 &  5 & 122 \\
+ & Uniform  & 0.3182 & 0.2583 & 0.0542 & 1.7418 & 28.89 &  8 & 0 \\
+ & K-Center & 0.5328 & 0.3500 & 0.0988 & 1.3765 & 24.41 & 21 & 0 \\
+\midrule
+\multirow{3}{*}{(G) mobile}
+ & DBSCAN   & 0.1483 & 0.1845 & -0.3567 & 1.7801 &   59.06 & 10 & 1,047 \\
+ & Uniform  & 0.5193 & 0.6295 &  0.2683 & 1.3108 & 1,423.85 &  3 & 0 \\
+ & K-Center & 0.4614 & 0.5570 &  0.1350 & 1.5524 &  609.82 &  8 & 0 \\
+\midrule
+\multirow{3}{*}{(H) zoo}
+ & DBSCAN   & 0.7152 & 0.7822 & 0.4425 & 0.8767 & 72.52 & 4 & 2 \\
+ & Uniform  & 0.4737 & 0.5050 & 0.2988 & 1.4598 & 54.23 & 3 & 0 \\
+ & K-Center & 0.7738 & 0.7921 & 0.4405 & 0.9753 & 62.64 & 6 & 0 \\
+\midrule
+\multirow{3}{*}{(I) seeds}
+ & DBSCAN   & 0.4482 & 0.5667 & 0.3950 & 2.0552 & 115.30 & 2 & 19 \\
+ & Uniform  & 0.6464 & 0.7619 & 0.3487 & 1.0081 & 265.06 & 4 & 0 \\
+ & K-Center & 0.5752 & 0.7286 & 0.3781 & 0.9689 & 227.19 & 4 & 0 \\
+\midrule
+\multirow{3}{*}{(J) letters}
+ & DBSCAN   & 0.4417 & 0.2163 & -0.1628 & 1.4487 & 224.53 &  82 & 6,426 \\
+ & Uniform  & 0.4807 & 0.1823 &  0.0595 & 1.7459 & 361.35 & 158 & 0 \\
+ & K-Center & 0.3997 & 0.2686 &  0.0781 & 1.5907 & 637.38 &  49 & 0 \\
+\midrule
+\multirow{3}{*}{(K) phonemes}
+ & DBSCAN   & 0.6484 & 0.5438 &  0.1534 & 2.8444 & 1,547.27 &  4 & 1,698 \\
+ & Uniform  & 0.6989 & 0.6487 & -0.1571 & 2.2130 &  116.27 & 29 & 0 \\
+ & K-Center & 0.5028 & 0.5422 &  0.1240 & 2.6490 &  818.56 & 11 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph{Analysis of discrepancies}
+Several causes, which we separate from genuine algorithmic differences, plausibly explain the remaining gaps.
+
+\emph{(1) Defects in the reference table and dataset mismatch (Spam).}
+Rows (B) and (C) of Figure~7 in the paper are identical, so the Spam reference values are copied from Wine and the $-50\%$ to $-82\%$ deviations are not meaningful. Our Spam scores (ARI $\approx0.14$) are consistent with the vertical range of Figure~6(C) in the paper, where scores peak at around $0.15$. In addition, the paper reports $n=1{,}401$ for Spam while we use the full 4{,}601-sample dataset; keeping the paper's $m=793$ therefore gives $m/n\approx0.17$ instead of $0.57$, which makes DBSCAN++ much sparser than in the original setting. A similar typo exists in Figure~3, where Seeds is listed with $D=19$ and $c=7$ (the true values are 7 and 3).
+
+\emph{(2) Metric implementation (AMI).}
+For DBSCAN, which is deterministic, ARI matches the paper almost exactly on Iris, Images, Zoo and Letters, yet AMI is $6.7\%$ to $26.8\%$ higher in our runs. Since the partitions are the same, this gap cannot come from the data or the algorithm, only from how AMI is computed. To our knowledge, scikit-learn normalized AMI by the larger of the two label entropies before version~0.22 and uses the arithmetic mean since then; the maximum is the larger normalizer and yields smaller scores. A 2018--2019 experiment would have used the older convention, which matches the direction of our AMI deviations. We have not yet verified this and list it as the most likely cause; it can be checked by recomputing AMI with the maximum normalization. The same reasoning applies to the choice of library versions in general, which the paper does not report.
+
+\emph{(3) Selection of the best $\varepsilon$.}
+We select $\varepsilon$ by ARI and read AMI at that point, whereas the paper appears to take the best value of each metric separately. This biases our AMI downward and cannot explain the cases where we are above the paper. The result also depends on the discretization of $\varepsilon$: some peaks are very narrow (e.g.\ $K$-center on Mobile, where the best point lies at the fifth grid value), and for DBSCAN on Iris and Libras the maximum lies at the left edge of the plotted range, so the true optimum may lie outside the interval used by the authors.
+
+\emph{(4) Subsample size and randomness.}
+The caption of Figure~7 states that $p\in\{0.1,0.2,0.3\}$ was validated for each DBSCAN++ variant and that $K$-center needed a smaller $p$, while Figure~3 lists a single $m$ ``used by both''. We follow Figure~3, so our $K$-center runs may be using a larger $m$ than the authors' tuned value. For datasets with very small $m$ (Iris $m=3$, Wine $m=5$, Seeds $m=6$, Zoo $m=8$), the Uniform result depends heavily on which few points are drawn, which explains the large Uniform deviations on Iris ($-18.9\%$) and Zoo ($-21.9\%$) and the wider shaded bands in our plots compared with the $\pm0.01$ standard errors in the paper. The paper does not give seeds, so some variation is irreducible. $K$-center is also sensitive to the row order of the data through its first center, and greedy farthest-point selection tends to pick extreme points, which are the least likely to pass the core-point test; this is a plausible reason for the weak and unstable $K$-center behavior on Phonemes ($-33.7\%$ ARI).
+
+\emph{(5) Treatment of non-core points.}
+Our DBSCAN++ assigns every point to its nearest core point, so no point is left as noise at the optimum, whereas DBSCAN labels many points as noise, which ARI and AMI treat as one additional cluster (Table~\ref{tab:exp01_additional_metrics}: 35{,}360 of 60{,}000 points on MNIST, 6{,}426 of 20{,}000 on Letters, about 1{,}000 on Mobile). This asymmetry inflates the gap between DBSCAN++ and DBSCAN and is a likely reason for the very large positive deviations on MNIST ($+139\%$ ARI), Mobile and Letters. We could not determine from the paper how noise was handled in the reported scores.
+
+\emph{(6) Counting convention and preprocessing.}
+We count the query point itself in the $\varepsilon$-neighborhood, as scikit-learn's DBSCAN does; a different convention shifts the core-point test by one point, which matters for small datasets. All features are used unscaled, which seems consistent with the $\varepsilon$ ranges in the paper but is not stated, and we use the first 60{,}000 images of MNIST projected to 20 dimensions, whereas the paper only says ``sub-sample''.
+
+\paragraph{Comparison with the original implementation}
+The authors released their code, so we compared the design of our implementation with it. Both follow the same four steps (sampling, core-point test against the full data, clustering of core points, assignment of the remaining points), both offer uniform and $K$-center sampling, and both cluster the remaining points by default. The released code differs in its parameterization: it exposes the sample fraction $p$ rather than an absolute $m$, and it separates the radius used for density from the radius used to connect core points, whereas our experiments tie both to the same $\varepsilon$ as in the paper's pseudocode. If the authors tuned the two radii separately, their curves could differ from ours without contradicting the paper. 
+
+\paragraph{Summary}
+The robustness claim of the paper is reproduced on most datasets, and exact agreement on several deterministic entries supports the correctness of our pipeline. The magnitude of the accuracy advantage, particularly for $K$-center, is only partly reproduced. The remaining deviations are best attributed to errors and ambiguities in the reference table, the AMI normalization, the choice of $m$ and of the best-$\varepsilon$ rule, and the handling of noise points.
+
+\subsubsection{Runtime and Scalability}
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.95\textwidth]{results/figures/exp02_fig8_runtimes.pdf}
+    \caption{Wall-clock runtime comparison (log scale, left) and empirical speedup over DBSCAN (right) across datasets (A)--(K) with $\mathrm{minPts}=10$, corresponding to Figure~8 of Jang \& Jiang~\cite{jang2019dbscanpp}.}
+    \label{fig:exp02_fig8_runtimes}
+\end{figure*}
+
+\begin{figure}[!t]
+    \centering
+    \includegraphics[width=\columnwidth]{results/figures/exp02_fig1_scalability.pdf}
+    \caption{Wall-clock runtime vs.\ dataset size $n \in [2^{12}, 2^{17}]$ on a synthetic mixture of four 3D Gaussians ($D=3$, $p=0.10$, $\varepsilon=0.5$, $\mathrm{minPts}=10$), reproducing Figure~1 of Jang \& Jiang~\cite{jang2019dbscanpp}.}
+    \label{fig:exp02_fig1_scalability}
+\end{figure}
+
+\paragraph{Protocol}
+For the real datasets, each algorithm is timed at its own best $\varepsilon$ from the robustness experiment (Table~\ref{tab:fig7_comparison}), which mirrors the paper's choice of reporting runtimes for the runs that attained the best clustering scores. DBSCAN++ uses the subsample size $m$ of Figure~3 of Jang \& Jiang~\cite{jang2019dbscanpp}, and $\mathrm{minPts}=10$. Each configuration is timed over 5 repeats and we report the mean wall-clock time of the clustering call and its standard error (Uniform initialization uses a different seed per repeat; $K$-center is deterministic). The speedup is $t_{\mathrm{DBSCAN}}/t_{\mathrm{DBSCAN++}}$. For the scalability experiment, we draw $n=2^{k}$ points, $k=12,\dots,17$, from a mixture of four 3D Gaussians and set $m=\lceil p\,n^{D/(D+4)}\rceil$ with $p=0.10$, $\varepsilon=0.5$ and $\mathrm{minPts}=10$. This gives $m$ between 4 and 16. The paper does not state the mixture parameters, $\varepsilon$ or $p$ for Figure~1, so these are our own choices. The two large image datasets from Figure~8---(L)~\textit{Fashion-MNIST} ($n=60{,}000$, $D=784$) and (M)~\textit{CelebA}---are omitted from Table~\ref{tab:fig8_runtimes}. At such high dimensionality, KD-tree pruning collapses toward brute-force $O(n^2 D)$ distance evaluation; a 5-repeat benchmark on \textit{Fashion-MNIST} alone exceeded 3.5~hours on our workstation without completing, and \textit{CelebA} was excluded under the same workstation budget. Large-$n$ scaling behavior is instead verified up to $n=2^{17}$ ($131{,}072$) on the 3D Gaussian mixture benchmark (Table~\ref{tab:fig1_scalability} and Figure.~\ref{fig:exp02_fig1_scalability}).
+
+\begin{table*}[!t]
+\centering
+\caption{Mean wall-clock runtimes ($\mathrm{ms} \pm \mathrm{SE}$ over 5 repeats) and empirical speedup ratios ($t_{\mathrm{DBSCAN}} / t_{\mathrm{DBSCAN++}}$) compared against Figure~8 of Jang \& Jiang~\cite{jang2019dbscanpp}. Bold indicates the fastest algorithm per dataset.}
+\label{tab:fig8_runtimes}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrrrrrr}
+\toprule
+& \multicolumn{3}{c}{\textbf{Reproduced Runtime (ms $\pm$ SE)}} & \multicolumn{2}{c}{\textbf{Speedup (Ours)}} & \multicolumn{2}{c}{\textbf{Speedup (Paper)}} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-6} \cmidrule(lr){7-8}
+\textbf{Dataset} & \textbf{DBSCAN} & \textbf{Uniform} & \textbf{K-Center} & \textbf{Uni.} & \textbf{K-Cen.} & \textbf{Uni.} & \textbf{K-Cen.} \\
+\midrule
+(A) iris     &   4.71 $\pm$ 2.82  &    0.94 $\pm$ 0.08  & \textbf{0.79 $\pm$ 0.04}   & 5.00$\times$ & 5.93$\times$ &  2.02$\times$ &  1.20$\times$ \\
+(B) wine     &   1.53 $\pm$ 0.08  &    0.81 $\pm$ 0.04  & \textbf{0.75 $\pm$ 0.01}   & 1.88$\times$ & 2.04$\times$ &  1.56$\times$ &  2.58$\times$ \\
+(C) spam     &  \textbf{72.15 $\pm$ 13.51} &  147.31 $\pm$ 4.44  & 1,416.89 $\pm$ 117.14 & 0.49$\times$ & 0.05$\times$ & 14.65$\times$ &  7.47$\times$ \\
+(D) images   &   3.38 $\pm$ 0.36  & \textbf{2.13 $\pm$ 0.26}   &    2.49 $\pm$ 0.22  & 1.59$\times$ & 1.36$\times$ &  3.23$\times$ &  3.70$\times$ \\
+(E) mnist    & 2,315.05 $\pm$ 60.16 & \textbf{1,133.79 $\pm$ 86.67} & 8,807.57 $\pm$ 491.26 & 2.04$\times$ & 0.26$\times$ & 42.86$\times$ & 21.43$\times$ \\
+(F) libras   &  \textbf{5.12 $\pm$ 0.23}   &   10.41 $\pm$ 0.76  &   14.84 $\pm$ 0.80  & 0.49$\times$ & 0.34$\times$ &  4.59$\times$ &  3.82$\times$ \\
+(G) mobile   &  \textbf{6.67 $\pm$ 0.30}   &    7.13 $\pm$ 0.13  &   12.71 $\pm$ 0.23  & 0.94$\times$ & 0.52$\times$ &  5.88$\times$ &  4.40$\times$ \\
+(H) zoo      &   2.59 $\pm$ 0.24  & \textbf{1.00 $\pm$ 0.09}   &    1.19 $\pm$ 0.36  & 2.58$\times$ & 2.18$\times$ &  1.37$\times$ &  1.32$\times$ \\
+(I) seeds    &   1.97 $\pm$ 0.20  &    0.96 $\pm$ 0.03  & \textbf{0.87 $\pm$ 0.02}   & 2.05$\times$ & 2.27$\times$ &  1.92$\times$ &  1.80$\times$ \\
+(J) letters  & 223.06 $\pm$ 6.69  & \textbf{211.94 $\pm$ 2.89}  & 1,015.09 $\pm$ 13.48 & 1.05$\times$ & 0.22$\times$ & 19.23$\times$ & 66.67$\times$ \\
+(K) phonemes & \textbf{108.76 $\pm$ 2.68}  & 1,358.19 $\pm$ 25.92 & 3,490.78 $\pm$ 157.26 & 0.08$\times$ & 0.03$\times$ &  6.32$\times$ &  6.32$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table}[!t]
+\centering
+\caption{Synthetic 3D Gaussian mixture scalability runtimes (ms) and speedup ratios ($p=0.10$), reproducing Figure~1 of Jang \& Jiang~\cite{jang2019dbscanpp}.}
+\label{tab:fig1_scalability}
+\resizebox{\columnwidth}{!}{
+\begin{tabular}{rrrrrrr}
+\toprule
+& & \multicolumn{3}{c}{\textbf{Runtime (ms)}} & \multicolumn{2}{c}{\textbf{Speedup}} \\
+\cmidrule(lr){3-5} \cmidrule(lr){6-7}
+\textbf{$n$} & \textbf{$m$} & \textbf{DBSCAN} & \textbf{Uni.} & \textbf{K-Cen.} & \textbf{Uni.} & \textbf{K-Cen.} \\
+\midrule
+$2^{12}$ (4,096)   &  4 &   27.02 &   2.40 & \textbf{1.62}   & 11.27$\times$ & 16.64$\times$ \\
+$2^{13}$ (8,192)   &  5 &   78.17 &   4.65 & \textbf{3.60}   & 16.82$\times$ & 21.72$\times$ \\
+$2^{14}$ (16,384)  &  7 &  216.93 & \textbf{8.97}   &  10.39 & 24.19$\times$ & 20.87$\times$ \\
+$2^{15}$ (32,768)  &  9 &  664.92 & \textbf{18.19}  &  23.45 & 36.56$\times$ & 28.35$\times$ \\
+$2^{16}$ (65,536)  & 12 & 2,048.97 & \textbf{42.35}  &  63.83 & 48.39$\times$ & 32.10$\times$ \\
+$2^{17}$ (131,072) & 16 & 6,538.19 & \textbf{95.31}  & 152.85 & 68.60$\times$ & 42.77$\times$ \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\paragraph{Runtime on real datasets}
+Figure~\ref{fig:exp02_fig8_runtimes} and Table~\ref{tab:fig8_runtimes} show that the speed advantage reported in the paper is only partly reproduced. DBSCAN++ with Uniform initialization is faster than DBSCAN on 7 of 11 datasets (Iris, Wine, Images, MNIST, Zoo, Seeds, Letters), and DBSCAN++ with $K$-center is faster on 5 of 11 (Iris, Wine, Images, Zoo, Seeds), whereas the paper reports a speedup on all 11 for both variants. The gains are clear on small, low-dimensional datasets ($1.4\times$ to $2.6\times$ on Wine, Images, Zoo and Seeds) and on MNIST for Uniform initialization ($2.0\times$). On Spam, Libras, Mobile and Phonemes, plain DBSCAN is the fastest method; the worst case is Phonemes, where DBSCAN++ is $12\times$ (Uniform) and $32\times$ ($K$-center) slower. Table~\ref{tab:fig8_deviation} lists the signed relative deviation from the paper for every runtime and speedup. The deviations are very large on the biggest datasets, where our speedups are $94$--$99.7\%$ below the paper's (Spam, MNIST, Letters, Phonemes), and positive only on the tiny datasets (Iris, Zoo and Seeds, plus Wine for Uniform), where runs last about a millisecond.
+
+\begin{table}[!t]
+\centering
+\caption{Signed relative deviation $\Delta\%=100\,(\text{ours}-\text{paper})/\text{paper}$ of the runtimes and speedups in Table~\ref{tab:fig8_runtimes} with respect to Figure~8 of Jang \& Jiang~\cite{jang2019dbscanpp}. Negative runtime deviations mean our run is faster; negative speedup deviations mean a smaller advantage for DBSCAN++.}
+\label{tab:fig8_deviation}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lrrrrr}
+\toprule
+& \multicolumn{3}{c}{\textbf{Runtime $\Delta\%$}} & \multicolumn{2}{c}{\textbf{Speedup $\Delta\%$}} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-6}
+\textbf{Dataset} & \textbf{DBSCAN} & \textbf{Uni.} & \textbf{$K$-Cen.} & \textbf{Uni.} & \textbf{$K$-Cen.} \\
+\midrule
+(A) iris     &  $+53.4$ & $-38.2$ &  $-69.0$ & $+147.5$ & $+394.2$ \\
+(B) wine     &  $-25.0$ & $-38.2$ &   $-5.1$ &  $+20.5$ &  $-20.9$ \\
+(C) spam     &  $-97.8$ & $-34.8$ & $+220.1$ &  $-96.7$ &  $-99.3$ \\
+(D) images   &  $-30.7$ & $+41.1$ &  $+88.6$ &  $-50.8$ &  $-63.2$ \\
+(E) mnist    &  $-98.5$ & $-67.6$ &  $+25.8$ &  $-95.2$ &  $-98.8$ \\
+(F) libras   &  $-86.4$ & $+27.0$ &  $+50.8$ &  $-89.3$ &  $-91.1$ \\
+(G) mobile   &  $-90.1$ & $-37.5$ &  $-16.5$ &  $-84.0$ &  $-88.2$ \\
+(H) zoo      & $+142.1$ & $+28.2$ &  $+46.9$ &  $+88.3$ &  $+65.2$ \\
+(I) seeds    &  $+12.6$ &  $+5.5$ &  $-10.3$ &   $+6.8$ &  $+26.1$ \\
+(J) letters  &  $-99.8$ & $-95.9$ &  $-32.3$ &  $-94.5$ &  $-99.7$ \\
+(K) phonemes &  $-99.1$ & $-28.5$ &  $+83.7$ &  $-98.7$ &  $-99.5$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\paragraph{Scalability on synthetic mixtures}
+Figure~\ref{fig:exp02_fig1_scalability} and Table~\ref{tab:fig1_scalability} reproduce the qualitative message of Figure~1 of the paper. DBSCAN grows clearly faster than linearly: its runtime rises from 27\,ms at $n=2^{12}$ to 6.5\,s at $n=2^{17}$, an empirical growth exponent of about 1.6 that increases from 1.5 to 1.7 over the range, in line with the drift towards quadratic behavior described by the authors. DBSCAN++ grows much more slowly, with an exponent of about 1.1 for Uniform and 1.3 for $K$-center, so the speedup over DBSCAN increases steadily with $n$, from $11\times$ to $69\times$ (Uniform) and from $17\times$ to $43\times$ ($K$-center). The theory predicts a cost of $O(nm)$, i.e.\ roughly $n^{1.43}$ for $m\propto n^{3/7}$; the lower exponent of Uniform suggests that at these small values of $m$ the linear parts of the pipeline (building the search tree and assigning all points to their nearest core point) dominate. Our experiment covers a much narrower range than the paper, which goes past $10^{6}$ points and stops DBSCAN after three hours, so we cannot confirm the full quadratic regime. Two details of the paper's figure also make direct comparison difficult: the caption states seconds while the axis is labeled in milliseconds, and the text mentions $10^6$ points while the horizontal axis extends to $2^{28}$. We therefore compare trends rather than absolute values.
+
+\paragraph{Analysis of discrepancies}
+The gaps in Table~\ref{tab:fig8_deviation} are best explained by differences in implementation and in operating conditions, rather than by the algorithm itself.
+
+\emph{(1) The DBSCAN baseline is much faster in our setting.}
+Our DBSCAN runs 86--99.8\% faster than the paper's on Libras, Mobile, Spam, MNIST, Phonemes and Letters (e.g.\ 2.3\,s against 150\,s on MNIST). The paper's baseline code and hardware are not described, whereas we use scikit-learn's compiled DBSCAN with an automatically chosen neighbor search. A much stronger baseline mechanically shrinks every speedup, so the speedup ratios, not the absolute times, are the meaningful comparison, and they are also the quantity that deviates most.
+
+\emph{(2) DBSCAN++ does not realize the ideal reduction from $n$ to $m$.}
+In the paper the Uniform speedups on the larger datasets are of the same order as the ratio $n/m$ (MNIST $43\times$ against $n/m\approx63$, Letters $19\times$ against $\approx36$, Phonemes $6.3\times$ against $\approx11$, i.e.\ 53--68\% of the ideal). Ours reach only 3\% on MNIST and Letters and 0.7\% on Phonemes. This indicates that the part of our pipeline that does not shrink with $m$ is expensive: building a search tree over all $n$ points, assigning every point to its closest core point, and the graph step. Our implementation relies on Python and NumPy around library tree structures, while the authors' released code uses compiled (Cython) components, so the fixed per-point overhead is likely much smaller in their case.
+
+\emph{(3) Cost of $K$-center selection.}
+Greedy $K$-center needs $m$ passes over the data, i.e.\ $O(nmD)$ operations, and in our implementation each pass is a NumPy operation over the whole dataset. The difference between $K$-center and Uniform runtimes grows in proportion to $nmD$: it is 7.7\,s of the 8.8\,s on MNIST, 2.1\,s on Phonemes, 1.3\,s on Spam and 0.8\,s on Letters, which corresponds to roughly 4.5--6.7\,ns per $nmD$ unit on these four datasets. This explains why $K$-center is slower than Uniform in our runs. In the paper it is sometimes much faster (Letters: 1.5\,s against 5.2\,s), which is consistent with the authors tuning a smaller sampling fraction $p$, and hence a smaller $m$, for $K$-center, while we use a single $m$ for both variants.
+
+\emph{(4) High dimensionality.}
+The weakest speedups occur on the datasets with many features: Phonemes ($D=256$, $0.08\times$), Libras ($D=90$, $0.49\times$) and Spam ($D=57$, $0.49\times$). Tree-based range queries lose efficiency as the dimension grows and approach a linear scan, so DBSCAN++ pays this cost for its core-point queries and for the assignment of all $n$ points, whereas the baseline may be using a faster search method for the same data. We consider this the most plausible explanation for the ordering of datasets, but we have not isolated it with a timing breakdown by stage.
+
+\emph{(5) Operating point and dataset size.}
+Runtime depends on $\varepsilon$, not only on $m$: a larger radius returns more neighbors per query. The best $\varepsilon$ differs between methods (for example Spam: 10.2 for DBSCAN, 12.3 for Uniform, 14.3 for $K$-center; MNIST: 551, 551 and 673), so the three algorithms are timed under different loads, and the paper's values of $\varepsilon$ are not reported. In addition, we use the full 4{,}601-sample Spam dataset instead of the 1{,}401 samples of the paper, which changes both the baseline cost and the ratio $m/n$.
+
+\emph{(6) Measurement noise on very short runs.}
+For datasets that run in a few milliseconds, fixed overhead and one-off start-up costs dominate. For instance, the DBSCAN time on Iris has a standard error of 2.8\,ms for a mean of 4.7\,ms. The large positive deviations on Iris and Zoo ($+65\%$ to $+394\%$) should therefore not be interpreted as a genuine advantage of DBSCAN++. A warm-up run and a larger number of repeats, or the median instead of the mean, would make these entries more reliable. The hardware used by the authors is not stated, so differences in processors, libraries and thread usage cannot be separated from the above.
+
+\emph{(7) Very small $m$ in the scalability experiment.}
+With $p=0.10$ the formula gives only 4 to 16 sampled points. At such sizes $K$-center picks far-apart extreme points, which are unlikely to have enough neighbors to be core points, so the procedure can stop early with very few core points. This may explain why $K$-center is faster than Uniform at $n=2^{12}$ and $2^{13}$ but slower afterwards (Table~\ref{tab:fig1_scalability}). Since Figure~1 reports runtime only, no clustering quality is measured, and the runtimes at small $n$ should be read with this in mind.
+
+\paragraph{Comparison with the original implementation}
+The authors' released implementation shares the same four-stage structure as ours (subsampling, core-point density test against the full dataset, core-point clustering, and nearest-core assignment), yielding the same $O(nm)$ asymptotic complexity. The gap in Table~\ref{tab:fig8_runtimes} stems from constant factors: we benchmark a Python-level implementation of DBSCAN++ against \texttt{scikit-learn}'s Cython-compiled \texttt{DBSCAN}, whereas Jang \& Jiang~\cite{jang2019dbscanpp} timed compiled implementations for both algorithms. This overhead is most pronounced for $K$-center on higher-dimensional datasets with large $m$ (e.g., \textit{spam}, \textit{mnist}, \textit{letters}, \textit{phonemes}), where the greedy $O(nmD)$ initialization pass dominates. Nonetheless, when $D$ is small and $m \ll n$ in the synthetic 3D benchmark (Table~\ref{tab:fig1_scalability}), the asymptotic advantage outweighs Python overhead, reaching up to $68.6\times$ (Uniform) and $42.8\times$ ($K$-center) speedup at $n=2^{17}$.
+
+\paragraph{Summary}
+The scalability trend is reproduced: DBSCAN becomes markedly super-linear while DBSCAN++ grows slowly, and the speedup widens with $n$ (up to $69\times$ at $n=2^{17}$). The claim that DBSCAN++ is faster on every real dataset is not reproduced in our setting. It holds for small and mid-sized low-dimensional data, but fails on high-dimensional ones, mainly because of the stronger DBSCAN baseline, the unshrinking linear costs of our implementation, the $O(nmD)$ cost of $K$-center selection, and the difference in operating points.
+
+\subsubsection{Trade-off Between Accuracy and Speed}
+\begin{figure*}[p]
+    \centering
+    \includegraphics[width=0.92\textwidth, height=0.88\textheight, keepaspectratio]{results/figures/exp03_fig4_tradeoff_kcenter.pdf}
+    \caption{Outlier detection convergence (left) and clustering performance vs.\ wall-clock runtime (right) as the subsampling ratio $m/n$ varies in $[0.05, 1.0]$ for DBSCAN++ ($K$-center) at a shared $\varepsilon$ and $\mathrm{minPts}=10$, reproducing Figure~4 of Jang \& Jiang~\cite{jang2019dbscanpp}.}
+    \label{fig:exp03_fig4_tradeoff}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\caption{Outlier convergence, Lemma~1 verification, and accuracy--speed trade-off for DBSCAN++ ($K$-center) at a shared $\varepsilon$ ($\mathrm{minPts}=10$). Lemma~1 ($N_0 \subseteq N_1$) held across 100\% of evaluated (dataset, $m/n$) settings, and outlier counts at $m/n=1.0$ match baseline DBSCAN exactly on all eight datasets.}
+\label{tab:fig4_tradeoff_kcenter}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+& & \multicolumn{3}{c}{\textbf{\# Outliers}} & \multicolumn{3}{c}{\textbf{Clustering Score}} & \multicolumn{2}{c}{\textbf{Runtime (ms)}} \\
+\cmidrule(lr){3-5} \cmidrule(lr){6-8} \cmidrule(lr){9-10}
+\textbf{Dataset} & \textbf{Shared $\varepsilon$} & \textbf{DBSCAN} & \textbf{$m/n\!\approx\!0.26$} & \textbf{$m/n\!=\!1.0$} & \textbf{DBSCAN ARI} & \textbf{ARI$_{0.26}$} & \textbf{AMI$_{0.26}$} & \textbf{DBSCAN} & \textbf{Time$_{0.26}$} \\
+\midrule
+(A) iris     &   1.00 &     0 &     0 &     0 & 0.5681 & 0.5681 & 0.7316 &  16.57 &    1.59 \\
+(B) wine     &  30.61 &    43 &    79 &    43 & 0.2986 & 0.0809 & 0.2108 &   2.14 &    3.38 \\
+(D) images   &  49.18 &    47 &   126 &    47 & 0.2922 & 0.0874 & 0.2639 &  71.54 &    3.74 \\
+(F) libras   &   1.00 &   122 &   249 &   122 & 0.0851 & 0.0407 & 0.2500 &   4.90 &   15.77 \\
+(G) mobile   & 294.90 & 1,047 & 1,660 & 1,047 & 0.0486 & 0.0045 & 0.1516 &   8.66 &   44.60 \\
+(H) zoo      &   2.04 &     2 &    13 &     2 & 0.6846 & 0.6201 & 0.6832 &   3.07 &    1.54 \\
+(I) seeds    &   1.10 &    19 &    34 &    19 & 0.3825 & 0.2809 & 0.4210 &   2.37 &    2.52 \\
+(K) phonemes &  32.76 & 1,698 & 4,015 & 1,698 & 0.4869 & 0.0288 & 0.1677 & 110.79 & 9,544.54 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph{Protocol}
+We study how the subsampling ratio $m/n$ affects the number of outliers, the clustering quality and the runtime of DBSCAN++, following Figure~4 of Jang \& Jiang~\cite{jang2019dbscanpp}. For each dataset, $m/n$ takes 10 evenly spaced values in $[0.05, 1.0]$, with $m=\mathrm{round}(n\cdot m/n)$ and $\mathrm{minPts}=10$. We use $K$-center initialization, which is deterministic, so each ratio is run once. The radius $\varepsilon$ is shared by DBSCAN and DBSCAN++ and is set to DBSCAN's best value from the robustness experiment (Table~\ref{tab:fig7_comparison}). Points that are farther than $\varepsilon$ from every core point are kept as noise, as in DBSCAN, so that outlier counts can be compared directly and Lemma~1 of the paper ($N_0\subseteq N_1$) can be checked at every setting. The caption of Figure~4 in the paper mentions eight real datasets, while the figure itself shows more rows; we evaluate eight datasets spanning small-to-medium scale and varied dimensionality: Iris, Wine, Images, Libras, Mobile, Zoo, Seeds and Phonemes ($n \in [101, 4{,}509]$, $D \in [4, 256]$). The remaining three accuracy datasets---MNIST ($n=60{,}000$), Letters ($n=20{,}000$) and Spam ($n=4{,}601$, $D=57$)---are omitted because sweeping $m/n$ up to $1.0$ with greedy $K$-center incurs $O(n^2 D)$ cost at the upper end of the grid, exceeding our workstation budget (for reference, a single $K$-center run on MNIST at $m/n \approx 0.016$ already takes $8.8\,\mathrm{s}$ in Table~\ref{tab:fig8_runtimes}, and Spam already exhibits a low baseline DBSCAN ARI of $0.1413$).
+The paper does not state the initialization or the value of $\varepsilon$ used for this figure, so both are our choices. Figure~4 contains no numerical table, so we compare trends and report deviations with respect to the DBSCAN baseline instead of deviations from published values.
+
+\paragraph{Outlier detection}
+The left column of Figure~\ref{fig:exp03_fig4_tradeoff} reproduces the main claim: the number of noise points of DBSCAN++ decreases as $m/n$ grows and reaches the DBSCAN count, which is exactly matched at $m/n=1.0$ on all eight datasets (Table~\ref{tab:fig4_tradeoff_kcenter}). Lemma~1 held in all $8\times10=80$ evaluated settings, i.e.\ no point labeled as noise by DBSCAN was ever assigned to a cluster by DBSCAN++. This is expected from the proof, since the core points of DBSCAN++ are a subset of those of DBSCAN, and therefore serves as a correctness check of our implementation. The speed of convergence depends on the dataset. Around $m/n\approx0.6$, Iris, Wine and Zoo are essentially at the DBSCAN count; Images, Seeds, Libras and Mobile are within about 15--20\% of it; and Phonemes is still 60\% above it ($\approx2{,}800$ against $1{,}698$ noise points). At the smallest ratio, DBSCAN++ labels most points as noise (83\% on Wine, 93\% on Images, 96--97\% on Libras, Mobile and Phonemes). The convergence therefore appears slower than the ``quick'' convergence described in the paper, particularly on the larger, higher-dimensional datasets.
+
+\paragraph{Clustering quality}
+The right column of Figure~\ref{fig:exp03_fig4_tradeoff} shows that the scores increase with $m/n$ and then saturate, but the saturation point is later than the paper suggests. ARI stops improving at $m/n\approx0.3$ on Iris and Libras and at about $0.6$ on Wine, Images, Zoo and Seeds, while on Mobile and Phonemes it keeps increasing up to $m/n=1.0$. Table~\ref{tab:fig4_retention} summarizes the situation at $m/n\approx0.26$: ARI is equal to DBSCAN's on Iris, within 10\% on Zoo, but 27--94\% lower on the other datasets. AMI behaves better (within 5\% on Zoo, Seeds and Iris, and even 6\% higher on Mobile). The paper's remark that scores can sometimes be higher at lower $m/n$ is partly confirmed: it appears for AMI on Mobile (peak 0.23 at $m/n\approx0.6$ against 0.15 at $1.0$), Libras (0.33 against 0.30) and Zoo (0.72 against 0.69), but not for ARI, which never exceeds the DBSCAN value in this setting.
+
+\begin{table}[t]
+\centering
+\caption{Trade-off at $m/n\approx0.26$ (third value of our grid) relative to DBSCAN at the same $\varepsilon$. $\Delta\%$ is the signed relative deviation of DBSCAN++ ($K$-center) from DBSCAN; the outlier ratio is the number of DBSCAN++ noise points divided by that of DBSCAN, and the time ratio is $t_{\mathrm{DBSCAN++}}/t_{\mathrm{DBSCAN}}$. DBSCAN's AMI is taken from Table~\ref{tab:fig7_comparison}.}
+\label{tab:fig4_retention}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lrrrr}
+\toprule
+\textbf{Dataset} & \textbf{ARI $\Delta\%$} & \textbf{AMI $\Delta\%$} & \textbf{Outlier ratio} & \textbf{Time ratio} \\
+\midrule
+(A) iris     &   $0.0$ &   $0.0$ &  --       &  0.10$\times$ \\
+(B) wine     & $-72.9$ & $-41.8$ & 1.84$\times$ &  1.58$\times$ \\
+(D) images   & $-70.1$ & $-49.9$ & 2.68$\times$ &  0.05$\times$ \\
+(F) libras   & $-52.2$ & $-13.9$ & 2.04$\times$ &  3.22$\times$ \\
+(G) mobile   & $-90.7$ &  $+6.2$ & 1.59$\times$ &  5.15$\times$ \\
+(H) zoo      &  $-9.4$ &  $-0.8$ & 6.50$\times$ &  0.50$\times$ \\
+(I) seeds    & $-26.6$ &  $-4.9$ & 1.79$\times$ &  1.06$\times$ \\
+(K) phonemes & $-94.1$ & $-74.1$ & 2.36$\times$ & 86.15$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Runtime}
+Within DBSCAN++, the runtime grows roughly linearly with $m/n$, as the paper reports (e.g.\ Mobile from about 10\,ms to 130\,ms, Phonemes from about 1\,s to about 38\,s), although the curves for the very short runs (Iris, Wine, Libras) are noisy and not monotone. Compared with DBSCAN, however, the saving is not reproduced. At $m/n\approx0.26$, DBSCAN++ is slower than DBSCAN on Wine, Libras, Mobile, Seeds and Phonemes (up to $86\times$ on Phonemes) and faster only on Iris, Images and Zoo. The large gains on Iris and Images are not reliable, because DBSCAN is timed once and its single measurements (16.6\,ms and 71.5\,ms) are far above the averages of the runtime experiment (4.7\,ms and 3.4\,ms); only the $2\times$ gain on Zoo is of a plausible size. On the larger datasets, the runtime is dominated by the $K$-center selection: on Phonemes the cost per unit of $n\cdot m\cdot D$ is about 7\,ns at $m/n\approx0.26$ (9.5\,s), close to what we measured in the runtime experiment, and at $m/n=1.0$ the selection must visit every point.
+
+\paragraph{Analysis of discrepancies}
+\emph{(1) Fixed $\varepsilon$.}
+All ratios are evaluated at the $\varepsilon$ that is optimal for DBSCAN. With fewer core points, the union of the $\varepsilon$-balls covers less of the data, so a larger $\varepsilon$ is normally needed to keep the same coverage (the paper itself uses $\varepsilon=60$ for DBSCAN++ against 8 for DBSCAN in its image-segmentation example). The runs of the robustness experiment confirm that small samples can reach high scores when $\varepsilon$ is retuned: on Wine, $K$-center reaches an ARI of 0.37 with only $m=5$ ($m/n\approx0.03$), while here it obtains 0.08 at $m/n\approx0.26$. A large part of the early accuracy loss in our curves is therefore a consequence of the shared $\varepsilon$ and not of subsampling alone. The paper does not state its $\varepsilon$, so we cannot tell whether it retuned it.
+
+\emph{(2) Treatment of noise points.}
+To verify Lemma~1, we keep far-away points as noise, whereas the robustness and runtime experiments assign every point to its nearest core point. Noise is counted as one extra cluster by ARI and AMI, so a method that leaves many points unassigned at small $m/n$ is penalized heavily. The two settings measure different things, and their scores should not be compared directly.
+
+\emph{(3) Behavior of $K$-center at small $m$.}
+Greedy $K$-center first selects the points that are the farthest from the current set, which are extreme points in low-density regions and rarely satisfy the core-point condition. For small $m/n$, few of the selected points are cores, which explains why 83--97\% of the points are noise at $m/n=0.05$. The paper does not say which initialization produced Figure~4; with uniform initialization, sampled points mostly lie in dense regions and we would expect the outlier counts to converge faster. Our codebase supports this uniform-initialization sweep across multiple seeds; running it to isolate how much of the slower convergence is specific to $K$-center is left as a straightforward extension of this study.
+
+\emph{(4) Resolution of the grid.}
+Our grid has only 10 ratios, and its third value is 0.26 rather than 0.25, so convergence points can only be read to about $\pm0.1$, and the sharpest changes at small $m/n$ (e.g.\ Iris between 0.05 and 0.15) are not resolved. A finer grid, or one denser near 0, would allow a more precise comparison with the paper.
+
+\emph{(5) Timing methodology.}
+DBSCAN is timed once per dataset, and DBSCAN++ once per ratio, so short runs are dominated by start-up and measurement noise (see the non-monotone curves on Iris and Wine). Repeating each measurement and using the median would make the runtime curves, and the ratios in Table~\ref{tab:fig4_retention}, more reliable. Differences in hardware and in the implementation language, which explain the gap in absolute speedups in the runtime experiment, apply here as well.
+
+\paragraph{Comparison with the original implementation}
+The authors' released code exposes the same core controls relevant to this experiment: the subsampling fraction $m/n$, and separate radii for the density test and for connecting core points. In our sweep, both radii are kept equal to DBSCAN's optimal $\varepsilon$ so that Lemma~1 holds strictly and outlier counts are directly comparable. Because the released code is compiled while ours is Python-level, we expect identical outlier convergence under matched settings (same initialization, $\varepsilon$ and noise handling), with the main difference again lying in constant-factor runtime overhead rather than qualitative convergence behavior.
+
+\paragraph{Summary}
+Two statements of the paper are reproduced: the outliers of DBSCAN++ converge to those of DBSCAN, with Lemma~1 verified on all 80 settings, and the runtime of DBSCAN++ increases about linearly with $m/n$. The statements that clustering scores remain high already for moderate $m/n$ and that the cost is considerably lower than that of DBSCAN are only partly supported in our setting. The main reasons are the fixed $\varepsilon$, the penalization of noise points, the extreme-point selection of $K$-center at small $m$, and the cost of $K$-center selection itself.
 
 \subsection{Ablation Study}
 

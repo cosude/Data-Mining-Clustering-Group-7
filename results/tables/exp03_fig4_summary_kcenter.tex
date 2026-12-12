@@ -1,0 +1,18 @@
+\begin{table}
+\caption{Outlier convergence, Lemma 1 verification, and accuracy–speed trade-off at $m/n \approx 0.25$ (kcenter initialization).}
+\label{tab:fig4_tradeoff_kcenter}
+\begin{tabular}{llrrrrrrrrrr}
+\toprule
+code & dataset & eps & lemma1_all_hold & dbscan_outliers & outliers_at_0.25 & outliers_at_1.0 & dbscan_ari & ari_at_0.25 & ami_at_0.25 & runtime_ms_at_0.25 & dbscan_ms \\
+\midrule
+A & iris & 1.0000 & True & 0 & 0.0000 & 0.0000 & 0.5681 & 0.5681 & 0.7316 & 1.5916 & 16.5728 \\
+B & wine & 30.6132 & True & 43 & 79.0000 & 43.0000 & 0.2986 & 0.0809 & 0.2108 & 3.3758 & 2.1402 \\
+D & images & 49.1837 & True & 47 & 126.0000 & 47.0000 & 0.2922 & 0.0874 & 0.2639 & 3.7425 & 71.5404 \\
+F & libras & 1.0000 & True & 122 & 249.0000 & 122.0000 & 0.0851 & 0.0407 & 0.2500 & 15.7690 & 4.9042 \\
+G & mobile & 294.8980 & True & 1047 & 1660.0000 & 1047.0000 & 0.0486 & 0.0045 & 0.1516 & 44.5985 & 8.6624 \\
+H & zoo & 2.0408 & True & 2 & 13.0000 & 2.0000 & 0.6846 & 0.6201 & 0.6832 & 1.5394 & 3.0733 \\
+I & seeds & 1.1029 & True & 19 & 34.0000 & 19.0000 & 0.3825 & 0.2809 & 0.4210 & 2.5160 & 2.3729 \\
+K & phonemes & 32.7551 & True & 1698 & 4015.0000 & 1698.0000 & 0.4869 & 0.0288 & 0.1677 & 9544.5404 & 110.7915 \\
+\bottomrule
+\end{tabular}
+\end{table}

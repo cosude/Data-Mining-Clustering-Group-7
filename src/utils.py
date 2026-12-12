@@ -214,9 +214,11 @@ def wandb_run(
     try:
         import wandb
 
-        has_key = bool(os.environ.get("WANDB_API_KEY")) or (
-            Path.home() / ".netrc"
-        ).exists()
+        has_key = (
+            bool(os.environ.get("WANDB_API_KEY"))
+            or (Path.home() / ".netrc").exists()
+            or (Path.home() / "_netrc").exists()
+        )
         mode = "online" if has_key else "disabled"
         run = wandb.init(
             entity=entity,
@@ -231,5 +233,6 @@ def wandb_run(
             yield run
         finally:
             run.finish()
-    except Exception:
+    except Exception as exc:
+        print(f"W&B init failed: {exc}")
         yield _NoOpRun()

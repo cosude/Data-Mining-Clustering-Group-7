@@ -1,0 +1,13 @@
+\begin{table}
+\caption{Clustering performance on new Kaggle dataset: Dry Bean (Morphological).}
+\label{tab:exp05_dry_bean}
+\begin{tabular}{llrrrrrrrrrrrrr}
+\toprule
+dataset & algorithm & best_eps & ari & ami & nmi & acc & silhouette & davies_bouldin & calinski_harabasz & n_clusters & n_outliers & outlier_ratio & runtime_ms & speedup_vs_dbscan \\
+\midrule
+dry_bean & dbscan & 0.7166 & 0.2767 & 0.4458 & 0.4466 & 0.3737 & 0.0944 & 2.3192 & 942.3391 & 7 & 3025 & 0.3025 & 75.2170 & 1.0000 \\
+dry_bean & uniform & 0.8874 & 0.3809 & 0.5296 & 0.4906 & 0.3467 & -0.1933 & 1.7140 & 510.1915 & 50 & 0 & 0.0000 & 62.4955 & 1.2036 \\
+dry_bean & kcenter & 0.7166 & 0.2762 & 0.5087 & 0.5096 & 0.3673 & 0.1266 & 1.6670 & 1811.5949 & 14 & 0 & 0.0000 & 367.3956 & 0.2047 \\
+\bottomrule
+\end{tabular}
+\end{table}
