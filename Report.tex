@@ -30,7 +30,7 @@ Student ID: 24127549}
 \maketitle
 
 \begin{abstract}
-Abstract here
+Density-based clustering with DBSCAN requires a neighborhood query for every data point, which leads to quadratic worst-case runtime on large or high-dimensional data. This work replicates DBSCAN++ (Jang \& Jiang, ICML 2019), which computes densities for only a subset of $m$ of the $n$ points, chosen by uniform or greedy $K$-center sampling, and reduces the cost to $O(nm)$ while retaining statistical consistency guarantees. We implement DBSCAN++ and compare it with scikit-learn's DBSCAN on 11 benchmark datasets and a synthetic Gaussian mixture, reproducing the robustness to the bandwidth $\varepsilon$, the best attainable clustering scores, the runtimes, the scalability with dataset size, and the trade-off between the sampling ratio $m/n$, outlier detection and accuracy. Two peripheral evaluations, the image segmentation example and the approximate nearest-neighbor comparison, are excluded. We also extend the evaluation to three additional Kaggle datasets. The qualitative claims are largely confirmed: DBSCAN++ stays accurate over a much wider range of $\varepsilon$, its noise points converge to those of DBSCAN (Lemma~1 held in all 80 tested settings), and the speedup grows with $n$, reaching $69\times$ at $n=2^{17}$. The quantitative claims are only partly reproduced: $K$-center and uniform sampling beat DBSCAN on 16 and 15 of 22 metrics (21 and 17 in the paper), and a speedup on real datasets appears for only 7 and 5 of 11 datasets. We trace the deviations to a stronger DBSCAN baseline, fixed costs and $K$-center selection in our implementation, the choice of $m$ and $\varepsilon$, the AMI normalization, and errors in the paper's reported tables.
 \end{abstract}
 
 \section{Introduction}
@@ -462,12 +462,12 @@ The authors' released implementation shares the same four-stage structure as our
 The scalability trend is reproduced: DBSCAN becomes markedly super-linear while DBSCAN++ grows slowly, and the speedup widens with $n$ (up to $69\times$ at $n=2^{17}$). The claim that DBSCAN++ is faster on every real dataset is not reproduced in our setting. It holds for small and mid-sized low-dimensional data, but fails on high-dimensional ones, mainly because of the stronger DBSCAN baseline, the unshrinking linear costs of our implementation, the $O(nmD)$ cost of $K$-center selection, and the difference in operating points.
 
 \subsubsection{Trade-off Between Accuracy and Speed}
-\begin{figure*}[p]
+\begin{figure}[!t]
     \centering
-    \includegraphics[width=0.92\textwidth, height=0.88\textheight, keepaspectratio]{results/figures/exp03_fig4_tradeoff_kcenter.pdf}
-    \caption{Outlier detection convergence (left) and clustering performance vs.\ wall-clock runtime (right) as the subsampling ratio $m/n$ varies in $[0.05, 1.0]$ for DBSCAN++ ($K$-center) at a shared $\varepsilon$ and $\mathrm{minPts}=10$, reproducing Figure~4 of Jang \& Jiang~\cite{jang2019dbscanpp}.}
+    \includegraphics[width=\columnwidth, height=0.88\textheight, keepaspectratio]{results/figures/exp03_fig4_tradeoff_kcenter.pdf}
+    \caption{Outlier detection convergence (left) and clustering performance vs.\ wall-clock runtime (right) as the subsampling ratio $m/n$ varies in $[0.05, 1.0]$ for DBSCAN++ ($K$-center) at a shared $\varepsilon$ and $\mathrm{minPts}=10$, reproducing Fig.~4 of Jang \& Jiang~\cite{jang2019dbscanpp}.}
     \label{fig:exp03_fig4_tradeoff}
-\end{figure*}
+\end{figure}
 
 \begin{table*}[t]
 \centering
