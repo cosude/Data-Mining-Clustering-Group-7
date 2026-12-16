@@ -12,7 +12,7 @@
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 \begin{document}
 
-\title{Data Mining Project: Clustering using DBSAN++ - Group 7}
+\title{Data Mining Project: Clustering using DBSCAN++ - Group 7}
 
 \author{\IEEEauthorblockN{Huynh Gia Khang}
 \IEEEauthorblockA{\textit{Faculty of Information Technology} \\
@@ -30,7 +30,7 @@ Student ID: 24127549}
 \maketitle
 
 \begin{abstract}
-Density-based clustering with DBSCAN requires a neighborhood query for every data point, which leads to quadratic worst-case runtime on large or high-dimensional data. This work replicates DBSCAN++ (Jang \& Jiang, ICML 2019), which computes densities for only a subset of $m$ of the $n$ points, chosen by uniform or greedy $K$-center sampling, and reduces the cost to $O(nm)$ while retaining statistical consistency guarantees. We implement DBSCAN++ and compare it with scikit-learn's DBSCAN on 11 benchmark datasets and a synthetic Gaussian mixture, reproducing the robustness to the bandwidth $\varepsilon$, the best attainable clustering scores, the runtimes, the scalability with dataset size, and the trade-off between the sampling ratio $m/n$, outlier detection and accuracy. Two peripheral evaluations, the image segmentation example and the approximate nearest-neighbor comparison, are excluded. We also extend the evaluation to three additional Kaggle datasets. The qualitative claims are largely confirmed: DBSCAN++ stays accurate over a much wider range of $\varepsilon$, its noise points converge to those of DBSCAN (Lemma~1 held in all 80 tested settings), and the speedup grows with $n$, reaching $69\times$ at $n=2^{17}$. The quantitative claims are only partly reproduced: $K$-center and uniform sampling beat DBSCAN on 16 and 15 of 22 metrics (21 and 17 in the paper), and a speedup on real datasets appears for only 7 and 5 of 11 datasets. We trace the deviations to a stronger DBSCAN baseline, fixed costs and $K$-center selection in our implementation, the choice of $m$ and $\varepsilon$, the AMI normalization, and errors in the paper's reported tables.
+Density-based clustering with DBSCAN requires a neighborhood query for every data point, which leads to quadratic worst-case runtime on large or high-dimensional data. This work replicates DBSCAN++ (Jang \& Jiang, ICML 2019), which computes densities for only a subset of $m$ of the $n$ points, chosen by uniform or greedy $K$-center sampling, and reduces the cost to $O(nm)$ while retaining statistical consistency guarantees. We implement DBSCAN++ and compare it with scikit-learn's DBSCAN on 11 benchmark datasets and a synthetic Gaussian mixture, reproducing the robustness to the bandwidth $\varepsilon$, the best attainable clustering scores, the runtimes, the scalability with dataset size, and the trade-off between the sampling ratio $m/n$, outlier detection and accuracy. Two peripheral evaluations, the image segmentation example and the approximate nearest-neighbor comparison, are excluded. We also ablate the main design choices and extend the evaluation to one additional Kaggle dataset, Dry Bean. The qualitative claims are largely confirmed: DBSCAN++ stays accurate over a much wider range of $\varepsilon$, its noise points converge to those of DBSCAN (Lemma~1 held in all 80 tested settings), and the speedup grows with $n$, reaching $69\times$ at $n=2^{17}$. The quantitative claims are only partly reproduced: $K$-center and uniform sampling beat DBSCAN on 16 and 15 of 22 metrics (21 and 17 in the paper), and a speedup on real datasets appears for only 7 and 5 of 11 datasets. We trace the deviations to a stronger DBSCAN baseline, fixed costs and $K$-center selection in our implementation, the choice of $m$ and $\varepsilon$, the AMI normalization, and errors in the paper's reported tables.
 \end{abstract}
 
 \section{Introduction}
@@ -40,7 +40,7 @@ The clustering problem involves partitioning a data sample into a number of grou
 
 However, the word \textit{differences} here can be interpreted differently across studies. Some define mathematical formulas to measure differences and others focus more on designing procedural methods whose characteristics align with the overall objectives.
 
-Clustering has many applications such as anomaly detection, recommender systems, image segmentation, etc. Taking an online video-sharing platform as an example, the videos recommendation feature can be implemented using clustering algorithms. Each user is represented by a data point containing information such as age, gender, previously watched categories, etc. Then, users are grouped into clusters using a clustering technique such as k-NN. Finally, videos are cross-recommended among users of the same cluster.
+Clustering has many applications such as anomaly detection, recommender systems, image segmentation, etc. Taking an online video-sharing platform as an example, the videos recommendation feature can be implemented using clustering algorithms. Each user is represented by a data point containing information such as age, gender, previously watched categories, etc. Then, users are grouped into clusters using a clustering technique such as $k$-means. Finally, videos are cross-recommended among users of the same cluster.
 
 \subsection{Related Work}
 There are many clustering algorithms which are categorized into different types, namely spectral clustering, density-based clustering, hierarchical clustering, etc. We will review main ideas and some limitations of several clustering algorithms, including DBSCAN++'s predecessor - DBSCAN.
@@ -66,18 +66,131 @@ Unlike heuristic or approximate nearest neighbor (ANN) speedups that lack formal
 The authors evaluate DBSCAN++ across both synthetic benchmarks (such as 3D Gaussian mixtures) and real-world datasets, comparing it against classical DBSCAN and other fast clustering baselines. The experiments confirm that DBSCAN++ achieves substantial runtime speedups and scales sub-quadratically in practice, while matching—and in some cases outperforming—classical DBSCAN in clustering quality due to reduced parameter sensitivity.
 
 \section{Proposed Solution}
+\label{sec:solution}
+
+\subsection{Preliminaries}
+Let $X=\{x_1,\dots,x_n\}\subset\mathbb{R}^D$ be the dataset and $B(x,\varepsilon)=\{x' : |x-x'|\le\varepsilon\}$ the ball of radius $\varepsilon$ around $x$. Given the two hyperparameters $\varepsilon$ (the bandwidth) and $\mathrm{minPts}$, a point $x\in X$ is a \emph{core point} if $|B(x,\varepsilon)\cap X|\ge\mathrm{minPts}$, i.e.\ if its empirical density is high enough. DBSCAN~\cite{ester1996dbscan} finds all core points of $X$, links those that are at most $\varepsilon$ apart, and returns the connected components of the resulting graph as clusters. Non-core points that lie within $\varepsilon$ of a core point join its cluster, and the remaining points are labeled as noise.
+
+The expensive step is the search for core points: it needs one range query per data point, and each query costs $O(n)$ in the worst case, even with a KD-tree, which gives $O(n^2)$ in total.
+
+\subsection{The DBSCAN++ Algorithm}
+DBSCAN++ relies on the observation that dense regions contain many redundant core points. A well-chosen subset of them still covers these regions, so the density does not have to be evaluated everywhere. The method, summarized in Figure~\ref{fig:alg_dbscanpp}, has four steps:
+\begin{enumerate}
+    \item \textbf{Sampling.} Choose a subset $S\subseteq X$ with $|S|=m$.
+    \item \textbf{Core-point test.} Keep as core points the $s\in S$ with $|B(s,\varepsilon)\cap X|\ge\mathrm{minPts}$. Neighbors are counted in the \emph{whole} dataset $X$, not in $S$, so the density estimate of a sampled point is exactly the one DBSCAN would use.
+    \item \textbf{Graph construction.} Link core points that are at most $\varepsilon$ apart and take the connected components as clusters.
+    \item \textbf{Assignment.} Give every remaining point the label of its closest core point.
+\end{enumerate}
+The core points of DBSCAN++ are therefore always a subset of those of DBSCAN, and $m=n$ gives back the DBSCAN core points.
+
+\begin{figure}[!t]
+\hrule\vspace{3pt}
+\textbf{DBSCAN++}
+\vspace{2pt}\hrule\vspace{3pt}
+\begin{algorithmic}[1]
+\REQUIRE data $X$, subsample size $m$, radius $\varepsilon$, threshold $\mathrm{minPts}$
+\STATE $S \leftarrow$ \textsc{Uniform}$(X,m)$ or \textsc{KCenter}$(X,m)$
+\STATE $C \leftarrow \{s\in S : |B(s,\varepsilon)\cap X|\ge \mathrm{minPts}\}$
+\STATE $G \leftarrow$ graph on $C$ with an edge $(c,c')$ if $|c-c'|\le\varepsilon$
+\STATE $\ell(c) \leftarrow$ connected component of $c$ in $G$, for all $c\in C$
+\FORALL{$x\in X\setminus C$}
+    \STATE $\ell(x)\leftarrow \ell\bigl(\arg\min_{c\in C}|x-c|\bigr)$
+\ENDFOR
+\RETURN $\ell$
+\end{algorithmic}
+\vspace{3pt}\hrule\vspace{3pt}
+\textbf{\textsc{KCenter}} (greedy initialization)
+\vspace{2pt}\hrule\vspace{3pt}
+\begin{algorithmic}[1]
+\REQUIRE data $X$, subsample size $m$
+\STATE $S\leftarrow\{x_1\}$
+\FOR{$i=1$ \TO $m-1$}
+    \STATE $S\leftarrow S\cup\{\arg\max_{x\in X}\min_{s\in S}|x-s|\}$
+\ENDFOR
+\RETURN $S$
+\end{algorithmic}
+\vspace{3pt}\hrule
+\caption{DBSCAN++ and the greedy $K$-center initialization, adapted from Algorithms~2 and~3 of Jang \& Jiang~\cite{jang2019dbscanpp}. The core-point test on line~2 is run for $m$ points instead of $n$.}
+\label{fig:alg_dbscanpp}
+\end{figure}
+
+\subsection{Choosing the Subset}
+\paragraph{Uniform initialization} The $m$ points are drawn uniformly at random without replacement. This takes linear time, and dense regions naturally receive more samples, so many of the sampled points are core points. The drawback is that small or sparse clusters can be missed by chance.
+
+\paragraph{Greedy $K$-center initialization} Starting from $x_1$, the method repeatedly adds the point that is farthest from the current subset. The goal is to minimize the \emph{covering radius}
+\begin{equation}
+\tau(S)=\max_{x\in X}\min_{s\in S}|x-s| ,
+\label{eq:covering}
+\end{equation}
+and the greedy rule is known to be a 2-approximation of the optimum~\cite{gonzalez1985clustering}. It is deterministic for a fixed data order and covers the space evenly, but it costs $O(nm)$ distance computations before any density is evaluated.
+
+\subsection{Complexity}
+Uniform sampling is $O(n)$ and $K$-center is $O(nm)$. The core-point test makes $m$ range queries of worst-case cost $O(n)$, the graph has at most $O(nm)$ edges, and assigning the remaining points needs $n$ nearest-neighbor queries among at most $m$ core points. Every step is thus bounded by $O(nm)$ distance computations, against $O(n^2)$ for DBSCAN. The authors use $m=p\cdot n^{D/(D+4)}$ with a constant $0<p<1$, which makes the total cost sub-quadratic for any fixed $D$.
+
+\subsection{Statistical Guarantees}
+\label{sec:theory}
+Beyond the speedup, the main argument of the paper is that little is lost statistically. Let $f$ be the density that generated the data and $L_f(\lambda)=\{x : f(x)\ge\lambda\}$ its $\lambda$-level-set, i.e.\ the high-density region that the core points are meant to recover. Under the assumptions discussed in Section~\ref{sec:assumptions}, and with the largest admissible $\mathrm{minPts}$, the Hausdorff distance between the returned core points $\widehat{L}_f(\lambda)$ and the true level-set satisfies, with high probability and up to logarithmic factors,
+\begin{equation}
+d_{\mathrm{Haus}}\bigl(\widehat{L}_f(\lambda),L_f(\lambda)\bigr)\;\lesssim\; n^{-1/(2\beta+D)} + m^{-1/D},
+\label{eq:rate}
+\end{equation}
+where $\beta$ describes how smoothly the density decays at the boundary of the level-set. The first term is the minimax-optimal rate that DBSCAN also attains~\cite{jiang2017density}; the second is the price of testing only $m$ points. Once $m\gtrsim n^{D/(2\beta+D)}$ the first term dominates, so DBSCAN++ is as accurate as DBSCAN in terms of rate, at a cost of $O(n^{2-2\beta/(2\beta+D)})$. The value of $m$ given above corresponds to $\beta=2$. The result holds for both initializations, with a larger constant in the proof for $K$-center.
+
+A second, simpler result concerns outliers. Because the DBSCAN++ core points are a subset of the DBSCAN ones, every noise point of DBSCAN is also a noise point of DBSCAN++ for the same $\varepsilon$ and $\mathrm{minPts}$ (Lemma~1 of the paper, $N_0\subseteq N_1$). This requires keeping points farther than $\varepsilon$ from all core points as noise.
+
+\subsection{Our Implementation}
+We implemented DBSCAN++ from scratch in Python with a scikit-learn style interface. Range counts and nearest-core queries use scikit-learn's KD-tree, and connected components are computed with SciPy on a sparse graph. Three choices go beyond the pseudocode. First, we link core points directly, as in the paper's text, whereas its pseudocode draws edges from a core point to all points of $X$ in its ball, which could also join two core points through a shared non-core neighbor. Second, the linking radius is a separate parameter that defaults to $\varepsilon$. Third, step~4 has two modes: assigning every point to its nearest core point (our default, used for the accuracy and runtime experiments), or leaving points farther than the linking radius from every core point as noise (used for the outlier experiment). The last two choices are studied in the ablation (Section~\ref{sec:ablation}). As a sanity check, the second mode with $m=n$ returns exactly the noise points of scikit-learn's DBSCAN on all eight datasets of the outlier experiment: the counts are equal (Table~\ref{tab:fig4_tradeoff_kcenter}) and every noise point of DBSCAN is also one of DBSCAN++.
 
 \section{Evaluations}
+\label{sec:evaluation}
+This section assesses the method itself. Where possible, each point is backed by our own measurements, which are detailed in Section~\ref{sec:experiments}.
 
 \subsection{Strengths}
+\begin{itemize}
+    \item \textbf{Better scaling with $n$.} The cost drops from $O(n^2)$ to $O(nm)$. On the 3D Gaussian mixture, the speedup over a compiled DBSCAN grows from $11\times$ to $69\times$ (Uniform) and from $17\times$ to $43\times$ ($K$-center) as $n$ goes from $2^{12}$ to $2^{17}$ (Table~\ref{tab:fig1_scalability}), even though our implementation is written in Python.
+    \item \textbf{Guarantees, not only a heuristic.} The error bound in~\eqref{eq:rate} states how much accuracy is traded for a given $m$, and shows that up to a certain point nothing is lost in terms of rate. The densities of the tested points are exact, unlike in approximations that rely on inexact neighbor search.
+    \item \textbf{Less sensitive to $\varepsilon$.} With fewer core points there are fewer accidental bridges between clusters, so the usable range of $\varepsilon$ is wider on most datasets (Figure~\ref{fig:exp01_robustness}). This matters in practice because $\varepsilon$ cannot be tuned with labels in a real clustering task.
+    \item \textbf{Predictable outliers.} When noise is kept, DBSCAN++ never clusters a point that DBSCAN considers noise at the same parameters. This held in all 80 settings we tested, and the outlier counts coincide at $m=n$ (Table~\ref{tab:fig4_tradeoff_kcenter}).
+    \item \textbf{Simplicity.} The method changes one step of DBSCAN, keeps its parameters, and adds a single parameter $m$ that directly controls the computational budget.
+\end{itemize}
 
 \subsection{Weaknesses}
+\label{sec:weaknesses}
+\begin{itemize}
+    \item \textbf{The gain shrinks as the dimension grows.} The rule $m=p\cdot n^{D/(D+4)}$ tends to $p\cdot n$ for large $D$: the exponent is $0.43$ for $D=3$ but $0.98$ for $D=256$. In that regime DBSCAN++ saves only a constant factor, which implementation overhead can cancel. In our runs it is slower than DBSCAN on Spam, Libras, Mobile and Phonemes (Table~\ref{tab:fig8_runtimes}).
+    \item \textbf{$K$-center is costly and drawn to extreme points.} The greedy selection needs $m$ sequential passes over the data and accounts for most of the runtime on large datasets. It also favors isolated points, which rarely pass the core-point test: at $m=0.2n$, only 10\% of the selected points are core points on Seeds and 17\% on Images, against 30\% and 71\% for Uniform (Table~\ref{tab:ablation_init}).
+    \item \textbf{$K$-center can disable the linking step.} Points selected by the greedy rule are at least $\tau(S)$ apart, because each new point is the farthest one at the time it is added and this distance never increases. If $\varepsilon<\tau(S)$, no two core points can be linked, and every core point becomes a cluster of its own. The output is then a nearest-prototype partition and no longer a density-connected one. This is what happens at the best $\varepsilon$ on Seeds, Images and Mobile in our ablation.
+    \item \textbf{Part of the accuracy gain comes from the assignment step.} By default, DBSCAN++ assigns all points, while DBSCAN leaves some as noise, and ARI and AMI penalize the latter. When DBSCAN++ also keeps noise, most of its advantage disappears on several datasets (Section~\ref{sec:ablation}). Conversely, the default mode loses the ability to report outliers.
+    \item \textbf{More choices to make.} The user must pick $m$ (or $p$) and the initialization in addition to $\varepsilon$ and $\mathrm{minPts}$. With small $m$, Uniform also varies between runs: in the ablation, the standard error of its peak ARI reaches about $0.05$ on Zoo and Seeds.
+    \item \textbf{Limits inherited from DBSCAN.} A single global $\varepsilon$ and $\mathrm{minPts}$ cannot describe clusters of very different densities, which neither algorithm addresses.
+\end{itemize}
 
 \subsection{Assumptions}
+\label{sec:assumptions}
+The guarantees of Section~\ref{sec:theory} rest on the following assumptions, which are not always met in practice.
+\begin{itemize}
+    \item \textbf{I.i.d.\ data with a continuous density on a compact support.} This excludes data with discrete attributes. Zoo, for example, consists almost entirely of binary attributes and has only 59 distinct rows among 101 samples, so the theory does not apply to it directly.
+    \item \textbf{$\beta$-regular level-sets.} The density must drop at a controlled rate around the boundary of the level-set. The exponent $\beta$ is unknown in practice, and the rule used for $m$ implicitly sets $\beta=2$.
+    \item \textbf{Parameters tuned to a known level $\lambda$.} The theorem prescribes $\varepsilon$ as a function of $\lambda$, $n$ and $\mathrm{minPts}$, and needs $\mathrm{minPts}$ to grow at least as $(\log n)^2$. The experiments of the paper, and ours, instead fix $\mathrm{minPts}=10$ for every dataset and sweep $\varepsilon$.
+    \item \textbf{A subset that is large enough for the dimension.} The term $m^{-1/D}$ in~\eqref{eq:rate} decreases very slowly in high dimension. With $D=16$ and $m=318$, as in our Dry Bean experiment, it is still $0.70$, so the bound says little for such data.
+    \item \textbf{Well-separated components.} The theorem is about recovering the level-set, not the individual clusters. For the latter, the authors note that core points must be linked with a radius larger than $\varepsilon$ but sufficiently smaller than the distance between components, which is not what the algorithm does by default.
+    \item \textbf{Meaningful distances and labels.} As for DBSCAN, Euclidean distance must reflect similarity, which depends on feature scaling. Our evaluation further assumes that the ground-truth classes correspond to dense regions, which is not guaranteed.
+\end{itemize}
 
 \subsection{Plausible Improvements}
+\label{sec:improvements}
+The weaknesses above suggest several directions. We have not implemented them; only the first one has some support from our ablation.
+\begin{itemize}
+    \item \textbf{Decouple the linking radius from $\varepsilon$.} In our ablation, linking at $\varepsilon$ is never the best of the tested factors for Uniform on the datasets that discriminate between them, and the best factor depends on the dataset. The radius could be derived from the sample instead, for instance from the largest gap among the edge lengths of a minimum spanning tree of the core points, or at least be kept above $\tau(S)$ for $K$-center so that linking remains possible.
+    \item \textbf{Density-aware seeding.} Pure farthest-point selection wastes queries on isolated points. One option is to draw each new point with a probability that increases with its distance to the subset, as in $k$-means++~\cite{arthur2007kmeanspp}. Another is to discard points that fail the core-point test and continue until $m$ \emph{core} points have been found.
+    \item \textbf{Adaptive choice of $m$.} Greedy $K$-center produces nested subsets, so $m$ can be increased without restarting. The algorithm could double $m$ until $\tau(S)\le\varepsilon$ or until the labels stop changing, which would remove one parameter.
+    \item \textbf{Noise-aware assignment.} Points could be assigned to their nearest core point and flagged as outliers when they are farther than $\varepsilon$ from it. This keeps the benefit of a full partition without losing outlier detection.
+    \item \textbf{Several densities.} Replacing the fixed threshold by a hierarchical approach such as HDBSCAN~\cite{campello2013hdbscan}, applied to the $m$ sampled points only, could handle clusters of different densities at a lower cost than on the full data.
+    \item \textbf{Engineering.} A compiled implementation of $K$-center and of the graph step would reduce the constant factors that dominate our runtimes, and the $m$ density queries are independent and easy to parallelize.
+\end{itemize}
 
 \section{Experiments}
+\label{sec:experiments}
 
 \subsection{Experimental Setup}
 
@@ -87,7 +200,7 @@ This work replicates the main empirical evaluation of DBSCAN++~\cite{jang2019dbs
 
 Note that two peripheral evaluations from the original paper are excluded: the qualitative image segmentation illustration (Figure~5) and the FLANN-based approximate nearest-neighbor comparison (Appendix~A, Figure~9).
 
-Beyond the replication, we extend the evaluation to three additional public datasets to examine how DBSCAN++ behaves on data not considered by the original authors.
+Beyond the replication, we study the effect of the main design choices (Section~\ref{sec:ablation}) and examine how DBSCAN++ behaves on data not considered by the original authors (Section~\ref{sec:new_datasets}).
 
 \subsubsection{Datasets and Environmental Configuration}
 
@@ -124,11 +237,11 @@ Preprocessing is kept minimal. Categorical features are converted to numeric cod
 Two differences from Figure~3 of the original paper should be noted. First, the paper reports $n = 1{,}401$ for Spam without describing how this subset was obtained, so we use the full Spambase dataset. Second, the paper lists Seeds with $D = 19$ and $c = 7$, whereas the public dataset has 7 features and 3 classes; we use the latter.
 
 \paragraph{Additional datasets}
-The extension uses three Kaggle datasets that differ in size, dimensionality, and application domain (Table~\ref{tab:new-datasets}).
+For the extension we prepared three Kaggle datasets that differ in size, dimensionality, and application domain (Table~\ref{tab:new-datasets}). Results are reported for Dry Bean only.
 
 \begin{table}[ht]
 \centering
-\caption{Additional datasets used in the extended evaluation.}
+\caption{Additional datasets prepared for the extended evaluation.}
 \label{tab:new-datasets}
 \begin{tabular}{llrrr}
 \hline
@@ -551,10 +664,144 @@ The authors' released code exposes the same core controls relevant to this exper
 Two statements of the paper are reproduced: the outliers of DBSCAN++ converge to those of DBSCAN, with Lemma~1 verified on all 80 settings, and the runtime of DBSCAN++ increases about linearly with $m/n$. The statements that clustering scores remain high already for moderate $m/n$ and that the cost is considerably lower than that of DBSCAN are only partly supported in our setting. The main reasons are the fixed $\varepsilon$, the penalization of noise points, the extreme-point selection of $K$-center at small $m$, and the cost of $K$-center selection itself.
 
 \subsection{Ablation Study}
+\label{sec:ablation}
+
+\subsubsection{Design and Protocol}
+DBSCAN++ differs from DBSCAN in several ways at once. We therefore change one component at a time and keep the others at their default:
+\begin{itemize}
+    \item \textbf{A1, initialization:} Uniform or $K$-center.
+    \item \textbf{A2, assignment:} all points go to their nearest core point (default), or points farther than $\varepsilon$ from every core point are kept as noise, as in DBSCAN.
+    \item \textbf{A3, linking radius:} core points are linked at distance $\lambda\varepsilon$, with $\lambda\in\{0.5,0.75,1,1.5,2\}$ (default $\lambda=1$).
+    \item \textbf{A4, density threshold:} $\mathrm{minPts}\in\{5,10,20,30\}$ (default 10), also for DBSCAN.
+\end{itemize}
+The study uses the seven smallest datasets. To give both initializations the same budget everywhere, we set $m=\lceil 0.2n\rceil$. Each variant is tuned separately over 25 values of $\varepsilon$ in the interval of the robustness experiment, and we report the peak ARI. Uniform is averaged over 5 seeds before the best $\varepsilon$ is selected. Since $m$ and the $\varepsilon$ grid differ from those of Table~\ref{tab:fig7_comparison}, the scores are comparable within this section but not with that table.
+
+On Iris, every variant peaks at the same scores (ARI $0.568$ with two clusters), so this dataset does not discriminate between variants. We keep it in the table and figures but leave it out of the averages and counts below, which cover the other six datasets.
+
+\begin{table*}[!t]
+\centering
+\caption{Ablations A1 (initialization) and A2 (assignment) with $m=\lceil 0.2n\rceil$ and $\mathrm{minPts}=10$. $\tau(S)$ is the covering radius of the subset; the share of core points in $S$ and the number of clusters are measured at the best $\varepsilon$ of the default variant. ``All'' assigns every point; ``noise'' keeps points farther than $\varepsilon$ from all core points as noise. Uniform values are means over 5 seeds ($\pm$ standard error for ARI). Bold marks the best ARI per dataset.}
+\label{tab:ablation_init}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrrrrrrrrrr}
+\toprule
+& & \multicolumn{2}{c}{\textbf{$\tau(S)$}} & \multicolumn{2}{c}{\textbf{Core pts.\ (\%)}} & \multicolumn{2}{c}{\textbf{\#Clust.}} & \multicolumn{5}{c}{\textbf{Peak ARI}} \\
+\cmidrule(lr){3-4} \cmidrule(lr){5-6} \cmidrule(lr){7-8} \cmidrule(lr){9-13}
+\textbf{Dataset} & \textbf{$m$} & \textbf{Uni.} & \textbf{K-Cen.} & \textbf{Uni.} & \textbf{K-Cen.} & \textbf{Uni.} & \textbf{K-Cen.} & \textbf{DBSCAN} & \textbf{Uni., all} & \textbf{Uni., noise} & \textbf{K-Cen., all} & \textbf{K-Cen., noise} \\
+\midrule
+(A) iris    & 30 & 1.11 & 0.60 & 99.3 & 93.3 & 2.0 & 2 & 0.568 & 0.568 $\pm$ 0.000 & 0.568 $\pm$ 0.000 & 0.568 & 0.568 \\
+(B) wine    & 36 & 291.49 & 33.06 & 90.0 & 75.0 & 4.2 & 5 & 0.274 & \textbf{0.324} $\pm$ 0.025 & 0.305 $\pm$ 0.025 & 0.310 & 0.297 \\
+(D) images  & 42 & 1,312.75 & 57.64 & 71.4 & 16.7 & 6.2 & 7 & 0.250 & 0.286 $\pm$ 0.037 & 0.226 $\pm$ 0.027 & \textbf{0.375} & 0.260 \\
+(F) libras  & 72 & 2.02 & 1.20 & 43.9 & 47.2 & 6.8 & 28 & 0.085 & 0.153 $\pm$ 0.030 & 0.129 $\pm$ 0.019 & \textbf{0.238} & 0.226 \\
+(G) mobile  & 400 & 668.37 & 355.85 & 1.4 & 1.3 & 5.2 & 5 & 0.039 & \textbf{0.354} $\pm$ 0.010 & 0.124 $\pm$ 0.011 & 0.327 & 0.066 \\
+(H) zoo     & 21 & 3.03 & 1.73 & 89.5 & 42.9 & 3.8 & 4 & \textbf{0.685} & 0.575 $\pm$ 0.054 & 0.635 $\pm$ 0.058 & 0.602 & 0.624 \\
+(I) seeds   & 42 & 2.15 & 1.06 & 30.5 & 9.5 & 4.4 & 4 & 0.371 & 0.540 $\pm$ 0.049 & 0.378 $\pm$ 0.023 & \textbf{0.598} & 0.360 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.9\textwidth]{results/figures/exp04_ablation_init_assignment.pdf}
+    \caption{Ablations A1 and A2: peak ARI of DBSCAN and of DBSCAN++ with both initializations, with all points assigned or with noise kept. Error bars show $\pm1$ standard error over 5 seeds (Uniform).}
+    \label{fig:ablation_init}
+\end{figure*}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=\textwidth]{results/figures/exp04_ablation_sensitivity.pdf}
+    \caption{Ablations A3 and A4: peak ARI as a function of the linking-radius factor $\lambda$ (top) and of $\mathrm{minPts}$ (bottom). On Iris all curves coincide.}
+    \label{fig:ablation_sensitivity}
+\end{figure*}
+
+\subsubsection{A1: Initialization}
+As intended, $K$-center covers the data better: its covering radius is smaller on all seven datasets, by a factor of 9 on Wine and 23 on Images (Table~\ref{tab:ablation_init}). Better coverage helps accuracy, but not everywhere (Figure~\ref{fig:ablation_init}). $K$-center has the higher ARI on Images, Libras, Zoo and Seeds, and the lower one on Wine and Mobile. Compared with the standard error of Uniform, the gain is clear only on Images and Libras (more than two standard errors), the loss is clear only on Mobile, and the other three differences are within about one standard error. Contrary to the paper's claim, we therefore do not find $K$-center consistently better than Uniform.
+
+The table also shows the cost of this coverage. The share of core points is clearly smaller with $K$-center on Wine, Images, Zoo and Seeds, since many queries are spent on isolated points. On Seeds, Images and Mobile, $K$-center ends with only 4, 7 and 5 core points and exactly as many clusters: the best $\varepsilon$ ($0.75$, $52.5$ and $272.9$) is smaller than $\tau(S)$, so no core points can be linked (Section~\ref{sec:weaknesses}). The best result is then a partition around a few prototypes.
+
+\subsubsection{A2: Assignment of Non-Core Points}
+This component has a large effect. Averaged over the six datasets, the peak ARI is $0.284$ for DBSCAN, $0.372$ for Uniform and $0.408$ for $K$-center. When DBSCAN++ keeps noise as DBSCAN does, the averages fall to $0.299$ and $0.305$. In other words, more than 80\% of the average gain over DBSCAN disappears once both methods treat far-away points in the same way. The effect is strongest on Mobile ($K$-center falls from $0.327$ to $0.066$) and Seeds ($0.598$ to $0.360$, slightly below DBSCAN's $0.371$).
+
+Two datasets behave differently. On Libras, $K$-center keeps almost all of its gain ($0.226$ against $0.085$ for DBSCAN), so there the subsampling itself helps. On Zoo the order is reversed: keeping noise is better for both initializations, and DBSCAN is best overall. These results support the caveat raised in the replication about the treatment of non-core points: comparing the ARI of DBSCAN and DBSCAN++ mixes the effect of subsampling with that of a more complete assignment.
+
+\subsubsection{A3: Linking Radius}
+The default $\lambda=1$ is never the best value for Uniform on the six datasets (Figure~\ref{fig:ablation_sensitivity}, top), but no other value is best everywhere. A larger radius helps on Seeds ($0.540$ at $\lambda=1$, $0.656$ at $\lambda=2$), where it leaves fewer fragments ($2.8$ clusters on average instead of $4.4$, for 3 classes). A smaller one helps on Images ($0.375$ at $\lambda=0.75$ against $0.286$), Libras ($0.263$ at $\lambda=0.5$ against $0.153$) and Zoo ($0.672$ at $\lambda=0.5$ against $0.575$). On these three datasets $\lambda=2$ merges too many groups, and the ARI falls as low as $0.002$ on Libras. The effect on Wine and Mobile is small. The paper's theory asks for a linking radius above $\varepsilon$ to recover connected components; in our data this pays off clearly only on Seeds. Part of the drop on Libras comes from the grid, which starts at $\varepsilon=1.0$ and does not allow a smaller $\varepsilon$ to compensate for a large $\lambda$.
+
+$K$-center is flat over long ranges of $\lambda$. This follows from the separation of its points: as long as $\lambda\varepsilon<\tau(S)$, changing $\lambda$ cannot add a link. On Images the curve drops between $\lambda=1$ and $1.5$, which is where $\lambda\varepsilon$ crosses $\tau(S)=57.6$ at the best $\varepsilon=52.5$. On Seeds and Mobile the few core points are so far apart that they stay unlinked even at $\lambda=2$.
+
+\subsubsection{A4: Density Threshold}
+The value $\mathrm{minPts}=10$ used in the paper is the best of the four on only one of the six datasets with DBSCAN (Seeds), one with Uniform (Wine) and two with $K$-center (Images, Seeds). The preferred value depends mostly on the data: Zoo and Libras favor 5 with DBSCAN++, whereas Mobile favors 20 (Figure~\ref{fig:ablation_sensitivity}, bottom). A value of 30 is harmful when classes are small. On Zoo, where a single class has at least 30 members, neither DBSCAN++ variant exceeds an ARI of $0$ at any $\varepsilon$; on Wine, $K$-center also falls to $0$.
+
+At $\mathrm{minPts}=30$, DBSCAN has the highest ARI on Wine, Images, Libras and Zoo. Subsampling makes a strict threshold riskier, since few of the $m$ points can pass it and a whole class may be left without a core point. The advantage of DBSCAN should not be overstated, however: on Wine, Images and Zoo it returns a single cluster plus 34--54\% noise, and the noise label is scored as if it were a second cluster.
+
+\subsubsection{Summary}
+The assignment rule explains most of the average gain over DBSCAN. The best linking radius and $\mathrm{minPts}$ depend on the dataset, and a poor choice of either can cancel that gain. The choice of initialization has a smaller and less consistent effect. These conclusions have limits: the datasets are small ($n\le 2{,}000$), only 5 seeds are used, a single ratio $m/n=0.2$ is tested, and the components are varied one at a time, so interactions are not measured. Because $\varepsilon$ is selected by ARI, the scores are also higher than what one could expect without labels.
 
 \subsection{Evaluation on New Datasets}
+\label{sec:new_datasets}
+
+\subsubsection{Protocol}
+We report results on Dry Bean~\cite{koklu2020drybean}, which describes 13{,}611 beans of 7 varieties with 16 shape features extracted from images. The other two datasets of Table~\ref{tab:new-datasets}, HAR and SDSS17, have been prepared but not evaluated, so the conclusions of this section rest on one dataset.
+
+We use a stratified sample of $10{,}001$ beans. Unlike the benchmark datasets, the features are standardized to zero mean and unit variance, because their scales differ by several orders of magnitude (areas in pixels against shape ratios below 1). No interval of $\varepsilon$ is given in the paper for this dataset, so we derive one from the data: we compute the distance of each point to its 10th nearest neighbor (the point itself included, as in the core-point test) and sweep 20 values between the 5th and 95th percentiles of this distribution, $\varepsilon\in[0.375,1.457]$. The subsample size follows the paper's rule with $p=0.2$, which gives $m=318$ ($m/n\approx0.032$). As before, $\mathrm{minPts}=10$, Uniform is averaged over 5 seeds, and $\varepsilon$ is selected by ARI.
+
+\begin{table*}[!t]
+\centering
+\caption{Results on Dry Bean ($n=10{,}001$, $D=16$, 7 classes, $m=318$) at the best $\varepsilon$ of each algorithm. For Uniform, ARI, AMI and runtime are means over 5 seeds, while the other metrics are computed on the partition of the last seed. Bold marks the best value.}
+\label{tab:new_dry_bean}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lrrrrrrrrrrrr}
+\toprule
+\textbf{Algorithm} & \textbf{Best $\varepsilon$} & \textbf{ARI $\uparrow$} & \textbf{AMI $\uparrow$} & \textbf{NMI $\uparrow$} & \textbf{ACC $\uparrow$} & \textbf{Sil. $\uparrow$} & \textbf{DB $\downarrow$} & \textbf{CH $\uparrow$} & \textbf{\#Clust.} & \textbf{\#Out.} & \textbf{Time (ms)} & \textbf{Speedup} \\
+\midrule
+DBSCAN   & 0.717 & 0.2767 & 0.4458 & 0.4466 & \textbf{0.3737} & 0.0944 & 2.3192 & 942.34 & 7 & 3,025 & 75.22 & 1.00$\times$ \\
+Uniform  & 0.887 & \textbf{0.3809} & \textbf{0.5296} & 0.4906 & 0.3467 & $-0.1933$ & 1.7140 & 510.19 & 50 & 0 & \textbf{62.50} & \textbf{1.20$\times$} \\
+K-Center & 0.717 & 0.2762 & 0.5087 & \textbf{0.5096} & 0.3673 & \textbf{0.1266} & \textbf{1.6670} & \textbf{1,811.59} & 14 & 0 & 367.40 & 0.20$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=0.9\textwidth]{results/figures/exp05_curves_dry_bean.pdf}
+    \caption{Dry Bean: sorted distances to the 10th nearest neighbor with the percentiles that delimit the sweep (left), and ARI and AMI as a function of $\varepsilon$ (center, right).}
+    \label{fig:new_curves}
+\end{figure*}
+
+\begin{figure*}[!t]
+    \centering
+    \includegraphics[width=\textwidth]{results/figures/exp05_pca_dry_bean.pdf}
+    \caption{Dry Bean projected on its first two principal components: true varieties and the partition found by each algorithm at its best $\varepsilon$. Light gray points in the DBSCAN panel are noise; colors are reused when there are many clusters.}
+    \label{fig:new_pca}
+\end{figure*}
+
+\subsubsection{Results}
+\paragraph{Robustness to $\varepsilon$}
+The main claim of the paper carries over to this dataset. DBSCAN peaks at $\varepsilon=0.717$ with an ARI of $0.277$ and falls to $0.087$ at the next grid value, whereas both DBSCAN++ variants decline gradually (Figure~\ref{fig:new_curves}). Over the 20 values of the sweep, the ARI is at least $0.2$ for 3 values with DBSCAN, 10 with Uniform and 6 with $K$-center. The contrast is larger for AMI, which is at least $0.4$ for 2, 16 and 15 values respectively. $K$-center has its own weak spot: for $\varepsilon<0.5$ its ARI and AMI are zero.
+
+\paragraph{Clustering quality}
+Uniform reaches the highest ARI ($0.381$) and AMI ($0.530$). $K$-center only matches DBSCAN in ARI ($0.276$) but has a higher AMI ($0.509$ against $0.446$). The remaining metrics are less favorable to Uniform: its accuracy is slightly below that of DBSCAN, its silhouette is negative, and it returns 50 clusters for 7 varieties (Table~\ref{tab:new_dry_bean}). DBSCAN leaves 3{,}025 points (30\%) as noise, while the DBSCAN++ variants assign everything. In view of ablation A2, the higher scores of DBSCAN++ should therefore not be read as evidence that subsampling alone improves the partition.
+
+Figure~\ref{fig:new_pca} shows why all scores remain moderate: several varieties touch each other in feature space. DBSCAN merges three of them (Dermason, Seker and Sira) into one large cluster, and Uniform does the same at its best $\varepsilon$. Bombay is the only variety that is clearly isolated, but it is also sparse: DBSCAN clusters just 10 of its 384 beans and labels the others as noise. $K$-center avoids the large merge and returns 14 clusters. A likely reason is the one given in Section~\ref{sec:weaknesses}, namely that its core points are too far apart to be linked, but we did not record the number of core points in this experiment and cannot confirm it.
+
+\paragraph{Runtime}
+The speedup is small compared with the ratio $n/m\approx31$: Uniform is $1.2\times$ faster than DBSCAN, and $K$-center is about $5\times$ slower. This agrees with the replication, where Letters ($D=16$, $n=20{,}000$) gave $1.05\times$ and $0.22\times$. DBSCAN and $K$-center are timed only once at each $\varepsilon$, so these ratios are indicative.
+
+\subsubsection{Summary}
+On Dry Bean, the improved robustness to $\varepsilon$ is confirmed, the better peak ARI holds for Uniform only and is confounded with the assignment of noise points, and the speed advantage is marginal or absent at this size. A single dataset is not enough to generalize further. HAR ($D=561$) would test the behavior in very high dimension, and SDSS17 ($n\approx10^5$, $D=8$) would test a setting that should favor DBSCAN++ more, with more points and fewer features.
 
 \section{Conclusions}
+This work studied DBSCAN++, which speeds up DBSCAN by testing the density of only $m$ of the $n$ points. We implemented the algorithm from scratch, replicated the main experiments of Jang \& Jiang~\cite{jang2019dbscanpp}, and added an ablation study and an evaluation on a new dataset.
+
+The qualitative claims of the paper largely hold. DBSCAN++ gives usable results over a wider range of $\varepsilon$ on most datasets, including Dry Bean, which the authors did not consider. At shared parameters, its noise points contain those of DBSCAN and converge to them as $m$ grows. Its runtime advantage increases with $n$ and reaches $69\times$ at $n=2^{17}$ on low-dimensional synthetic data.
+
+The quantitative claims hold only in part. DBSCAN++ beats DBSCAN on 15 (Uniform) and 16 ($K$-center) of 22 metrics, fewer than in the paper, and it is faster on only 7 and 5 of 11 real datasets when compared with an optimized DBSCAN. The ablation adds an important qualification: in that setting, more than 80\% of the average gain in ARI comes from assigning every point to its nearest core point and not from subsampling. It also shows that $K$-center, despite its better coverage, can select points that are too far apart to be linked, in which case the method reduces to a nearest-prototype partition.
+
+In practice, we would recommend DBSCAN++ for large, low-dimensional datasets, or when $\varepsilon$ cannot be tuned carefully. Uniform initialization is the cheaper choice, while $K$-center is preferable when a deterministic result or an even coverage is needed and $m$ is small. For high-dimensional data, a well-optimized DBSCAN can be faster, and when outliers matter, DBSCAN++ should be run with noise kept.
+
+Our study is limited by a Python implementation, by the modest size of most datasets, by a single new dataset, and by the use of ground-truth labels to select $\varepsilon$. Natural next steps are to evaluate the two remaining new datasets, to select the linking radius and $m$ from the data, and to replace the farthest-point rule with a seeding method that takes density into account.
 
 \bibliographystyle{plain}
 \bibliography{references}
