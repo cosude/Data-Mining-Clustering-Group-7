@@ -30,7 +30,7 @@ Student ID: 24127549}
 \maketitle
 
 \begin{abstract}
-Density-based clustering with DBSCAN requires a neighborhood query for every data point, which leads to quadratic worst-case runtime on large or high-dimensional data. This work replicates DBSCAN++ (Jang \& Jiang, ICML 2019), which computes densities for only a subset of $m$ of the $n$ points, chosen by uniform or greedy $K$-center sampling, and reduces the cost to $O(nm)$ while retaining statistical consistency guarantees. We implement DBSCAN++ and compare it with scikit-learn's DBSCAN on 11 benchmark datasets and a synthetic Gaussian mixture, reproducing the robustness to the bandwidth $\varepsilon$, the best attainable clustering scores, the runtimes, the scalability with dataset size, and the trade-off between the sampling ratio $m/n$, outlier detection and accuracy. Two peripheral evaluations, the image segmentation example and the approximate nearest-neighbor comparison, are excluded. We also ablate the main design choices and extend the evaluation to one additional Kaggle dataset, Dry Bean. The qualitative claims are largely confirmed: DBSCAN++ stays accurate over a much wider range of $\varepsilon$, its noise points converge to those of DBSCAN (Lemma~1 held in all 80 tested settings), and the speedup grows with $n$, reaching $69\times$ at $n=2^{17}$. The quantitative claims are only partly reproduced: $K$-center and uniform sampling beat DBSCAN on 16 and 15 of 22 metrics (21 and 17 in the paper), and a speedup on real datasets appears for only 7 and 5 of 11 datasets. We trace the deviations to a stronger DBSCAN baseline, fixed costs and $K$-center selection in our implementation, the choice of $m$ and $\varepsilon$, the AMI normalization, and errors in the paper's reported tables.
+Density-based clustering with DBSCAN requires a neighborhood query for every data point, which leads to quadratic worst-case runtime on large or high-dimensional data. This work replicates DBSCAN++ (Jang \& Jiang, ICML 2019), which computes densities for only a subset of $m$ of the $n$ points, chosen by uniform or greedy $K$-center sampling, and reduces the cost to $O(nm)$ while retaining statistical consistency guarantees. We implement DBSCAN++ and compare it with scikit-learn's DBSCAN on 11 benchmark datasets and a synthetic Gaussian mixture, reproducing the robustness to the bandwidth $\varepsilon$, the best attainable clustering scores, the runtimes, the scalability with dataset size, and the trade-off between the sampling ratio $m/n$, outlier detection and accuracy. Two peripheral evaluations, the image segmentation example and the approximate nearest-neighbor comparison, are excluded. We also ablate the main design choices and extend the evaluation to three additional Kaggle datasets. The qualitative claims are largely confirmed: DBSCAN++ stays accurate over a much wider range of $\varepsilon$, its noise points converge to those of DBSCAN (Lemma~1 held in all 80 tested settings), and the speedup grows with $n$, reaching $69\times$ at $n=2^{17}$. The quantitative claims are only partly reproduced: $K$-center and uniform sampling beat DBSCAN on 16 and 15 of 22 metrics (21 and 17 in the paper), and a speedup on real datasets appears for only 5 and 7 of 11 datasets, respectively. On the new datasets, the wider range of $\varepsilon$ is confirmed on two of three, and a large speedup appears only on the low-dimensional one. We trace the deviations to a stronger DBSCAN baseline, fixed costs and $K$-center selection in our implementation, the choice of $m$ and $\varepsilon$, the AMI normalization, and errors in the paper's reported tables.
 \end{abstract}
 
 \section{Introduction}
@@ -237,11 +237,11 @@ Preprocessing is kept minimal. Categorical features are converted to numeric cod
 Two differences from Figure~3 of the original paper should be noted. First, the paper reports $n = 1{,}401$ for Spam without describing how this subset was obtained, so we use the full Spambase dataset. Second, the paper lists Seeds with $D = 19$ and $c = 7$, whereas the public dataset has 7 features and 3 classes; we use the latter.
 
 \paragraph{Additional datasets}
-For the extension we prepared three Kaggle datasets that differ in size, dimensionality, and application domain (Table~\ref{tab:new-datasets}). Results are reported for Dry Bean only.
+For the extension we use three Kaggle datasets that differ in size, dimensionality, and application domain (Table~\ref{tab:new-datasets}).
 
 \begin{table}[ht]
 \centering
-\caption{Additional datasets prepared for the extended evaluation.}
+\caption{Additional datasets for the extended evaluation, before subsampling and dimensionality reduction (Table~\ref{tab:new_protocol}).}
 \label{tab:new-datasets}
 \begin{tabular}{llrrr}
 \hline
@@ -742,66 +742,122 @@ The assignment rule explains most of the average gain over DBSCAN. The best link
 \label{sec:new_datasets}
 
 \subsubsection{Protocol}
-We report results on Dry Bean~\cite{koklu2020drybean}, which describes 13{,}611 beans of 7 varieties with 16 shape features extracted from images. The other two datasets of Table~\ref{tab:new-datasets}, HAR and SDSS17, have been prepared but not evaluated, so the conclusions of this section rest on one dataset.
+We evaluate the three datasets of Table~\ref{tab:new-datasets}, none of which the authors considered: Dry Bean~\cite{koklu2020drybean}, with shape features extracted from images of 7 bean varieties; HAR~\cite{anguita2013har}, with smartphone motion features for 6 human activities; and SDSS17~\cite{abdurrouf2022sdss}, with measurements of galaxies, stars and quasars (QSO). Table~\ref{tab:new_protocol} lists the settings. Each dataset is reduced to about $10{,}000$ points by stratified sampling. Unlike the benchmark datasets, the features are standardized to zero mean and unit variance, because their scales can differ by orders of magnitude. HAR is then projected from 561 to 20 dimensions with PCA, so it does not test the behavior of DBSCAN++ in the original high-dimensional space.
 
-We use a stratified sample of $10{,}001$ beans. Unlike the benchmark datasets, the features are standardized to zero mean and unit variance, because their scales differ by several orders of magnitude (areas in pixels against shape ratios below 1). No interval of $\varepsilon$ is given in the paper for this dataset, so we derive one from the data: we compute the distance of each point to its 10th nearest neighbor (the point itself included, as in the core-point test) and sweep 20 values between the 5th and 95th percentiles of this distribution, $\varepsilon\in[0.375,1.457]$. The subsample size follows the paper's rule with $p=0.2$, which gives $m=318$ ($m/n\approx0.032$). As before, $\mathrm{minPts}=10$, Uniform is averaged over 5 seeds, and $\varepsilon$ is selected by ARI.
+No interval of $\varepsilon$ is given in the paper for these datasets, so we derive one from the data: we compute the distance of each point to its 10th nearest neighbor (the point itself included, as in the core-point test) and sweep 20 values between the 5th and 95th percentiles of this distribution. The subsample size follows the paper's rule with $p=0.2$. As before, $\mathrm{minPts}=10$, Uniform is averaged over 5 seeds, and $\varepsilon$ is selected by ARI.
+
+\begin{table}[!t]
+\centering
+\caption{Settings for the new datasets: sample size $n$, number of features $D$ after preprocessing, subsample size $m$, and interval swept for $\varepsilon$.}
+\label{tab:new_protocol}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Dataset} & \textbf{$n$} & \textbf{$D$} & \textbf{$m$} & \textbf{$m/n$} & \textbf{$\varepsilon$ interval} \\
+\midrule
+Dry Bean & 10{,}001 & 16 & 318 & 0.032 & $[0.375,\,1.457]$ \\
+HAR (PCA) & 10{,}000 & 20 & 431 & 0.043 & $[3.435,\,11.516]$ \\
+SDSS17 & 10{,}000 & 8 & 93 & 0.009 & $[0.335,\,1.016]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{table*}[!t]
 \centering
-\caption{Results on Dry Bean ($n=10{,}001$, $D=16$, 7 classes, $m=318$) at the best $\varepsilon$ of each algorithm. For Uniform, ARI, AMI and runtime are means over 5 seeds, while the other metrics are computed on the partition of the last seed. Bold marks the best value.}
-\label{tab:new_dry_bean}
+\caption{Results on the new datasets at the best $\varepsilon$ of each algorithm. For Uniform, ARI, AMI and runtime are means over 5 seeds, while the other metrics are computed on the partition of the last seed. Bold marks the best value per dataset.}
+\label{tab:new_results}
 \footnotesize
-\setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{lrrrrrrrrrrrr}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llrrrrrrrrrrrr}
 \toprule
-\textbf{Algorithm} & \textbf{Best $\varepsilon$} & \textbf{ARI $\uparrow$} & \textbf{AMI $\uparrow$} & \textbf{NMI $\uparrow$} & \textbf{ACC $\uparrow$} & \textbf{Sil. $\uparrow$} & \textbf{DB $\downarrow$} & \textbf{CH $\uparrow$} & \textbf{\#Clust.} & \textbf{\#Out.} & \textbf{Time (ms)} & \textbf{Speedup} \\
+\textbf{Dataset} & \textbf{Algorithm} & \textbf{Best $\varepsilon$} & \textbf{ARI $\uparrow$} & \textbf{AMI $\uparrow$} & \textbf{NMI $\uparrow$} & \textbf{ACC $\uparrow$} & \textbf{Sil. $\uparrow$} & \textbf{DB $\downarrow$} & \textbf{CH $\uparrow$} & \textbf{\#Clust.} & \textbf{\#Out.} & \textbf{Time (ms)} & \textbf{Speedup} \\
 \midrule
-DBSCAN   & 0.717 & 0.2767 & 0.4458 & 0.4466 & \textbf{0.3737} & 0.0944 & 2.3192 & 942.34 & 7 & 3,025 & 75.22 & 1.00$\times$ \\
-Uniform  & 0.887 & \textbf{0.3809} & \textbf{0.5296} & 0.4906 & 0.3467 & $-0.1933$ & 1.7140 & 510.19 & 50 & 0 & \textbf{62.50} & \textbf{1.20$\times$} \\
-K-Center & 0.717 & 0.2762 & 0.5087 & \textbf{0.5096} & 0.3673 & \textbf{0.1266} & \textbf{1.6670} & \textbf{1,811.59} & 14 & 0 & 367.40 & 0.20$\times$ \\
+\multirow{3}{*}{Dry Bean} & DBSCAN & 0.717 & 0.2767 & 0.4458 & 0.4466 & \textbf{0.3737} & 0.0944 & 2.3192 & 942.34 & 7 & 3{,}025 & 71.67 & 1.00$\times$ \\
+ & Uniform & 0.887 & \textbf{0.3809} & \textbf{0.5296} & 0.4906 & 0.3467 & $-0.1933$ & 1.7140 & 510.19 & 50 & 0 & \textbf{57.06} & \textbf{1.26$\times$} \\
+ & K-Center & 0.717 & 0.2762 & 0.5087 & \textbf{0.5096} & 0.3673 & \textbf{0.1266} & \textbf{1.6670} & \textbf{1{,}811.59} & 14 & 0 & 390.81 & 0.18$\times$ \\
+\midrule
+\multirow{3}{*}{HAR} & DBSCAN & 7.688 & 0.3259 & 0.4836 & 0.4845 & 0.3140 & \textbf{0.2695} & \textbf{1.7020} & 1{,}640.05 & 9 & 1{,}846 & 93.22 & 1.00$\times$ \\
+ & Uniform & 5.562 & 0.3058 & 0.4668 & 0.4986 & \textbf{0.4336} & $-0.0946$ & 2.6076 & 615.51 & 39 & 0 & \textbf{85.26} & \textbf{1.09$\times$} \\
+ & K-Center & 6.412 & \textbf{0.3537} & \textbf{0.5649} & \textbf{0.5653} & 0.4221 & 0.2401 & 1.7338 & \textbf{2{,}716.90} & 7 & 0 & 644.19 & 0.14$\times$ \\
+\midrule
+\multirow{3}{*}{SDSS17} & DBSCAN & 0.550 & \textbf{0.1843} & 0.1395 & 0.1410 & \textbf{0.4539} & $-0.3890$ & 1.8223 & 88.11 & 18 & 2{,}795 & 335.29 & 1.00$\times$ \\
+ & Uniform & 1.016 & 0.0811 & 0.1876 & 0.1782 & 0.2411 & 0.0652 & \textbf{1.5052} & 911.06 & 52 & 0 & \textbf{20.05} & \textbf{16.72$\times$} \\
+ & K-Center & 0.693 & 0.1251 & \textbf{0.1957} & \textbf{0.1961} & 0.3852 & \textbf{0.1283} & 1.7210 & \textbf{2{,}246.22} & 7 & 0 & 33.31 & 10.07$\times$ \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
 \begin{figure*}[!t]
     \centering
-    \includegraphics[width=0.9\textwidth]{results/figures/exp05_curves_dry_bean.pdf}
-    \caption{Dry Bean: sorted distances to the 10th nearest neighbor with the percentiles that delimit the sweep (left), and ARI and AMI as a function of $\varepsilon$ (center, right).}
+    \includegraphics[width=0.82\textwidth]{results/figures/exp05_curves_dry_bean.pdf}\\[4pt]
+    \includegraphics[width=0.82\textwidth]{results/figures/exp05_curves_har_smartphones.pdf}\\[4pt]
+    \includegraphics[width=0.82\textwidth]{results/figures/exp05_curves_stellar_sdss17.pdf}
+    \caption{New datasets: sorted distances to the 10th nearest neighbor with the percentiles that delimit the sweep (left), and ARI and AMI as a function of $\varepsilon$ (center, right).}
     \label{fig:new_curves}
 \end{figure*}
 
 \begin{figure*}[!t]
     \centering
-    \includegraphics[width=\textwidth]{results/figures/exp05_pca_dry_bean.pdf}
-    \caption{Dry Bean projected on its first two principal components: true varieties and the partition found by each algorithm at its best $\varepsilon$. Light gray points in the DBSCAN panel are noise; colors are reused when there are many clusters.}
+    \includegraphics[width=0.95\textwidth]{results/figures/exp05_pca_dry_bean.pdf}\\[4pt]
+    \includegraphics[width=0.95\textwidth]{results/figures/exp05_pca_har_smartphones.pdf}\\[4pt]
+    \includegraphics[width=0.95\textwidth]{results/figures/exp05_pca_stellar_sdss17.pdf}
+    \caption{New datasets projected on their first two principal components: true classes and the partition found by each algorithm at its best $\varepsilon$. Light gray points in the DBSCAN panels are noise; colors are reused when there are many clusters.}
     \label{fig:new_pca}
 \end{figure*}
 
 \subsubsection{Results}
 \paragraph{Robustness to $\varepsilon$}
-The main claim of the paper carries over to this dataset. DBSCAN peaks at $\varepsilon=0.717$ with an ARI of $0.277$ and falls to $0.087$ at the next grid value, whereas both DBSCAN++ variants decline gradually (Figure~\ref{fig:new_curves}). Over the 20 values of the sweep, the ARI is at least $0.2$ for 3 values with DBSCAN, 10 with Uniform and 6 with $K$-center. The contrast is larger for AMI, which is at least $0.4$ for 2, 16 and 15 values respectively. $K$-center has its own weak spot: for $\varepsilon<0.5$ its ARI and AMI are zero.
+To compare the width of the curves in Figure~\ref{fig:new_curves}, Table~\ref{tab:new_robustness} counts the values of $\varepsilon$ at which each method reaches at least half of the best score of DBSCAN. The main claim of the paper carries over to Dry Bean and HAR. DBSCAN collapses right after its peak, from an ARI of $0.277$ to $0.087$ on Dry Bean and from $0.326$ to $0.045$ on HAR between two neighboring grid values, whereas both DBSCAN++ variants decline gradually and stay usable over roughly two to four times as many values.
+
+SDSS17 is a counterexample for ARI: DBSCAN reaches the threshold at 8 values, Uniform at none and $K$-center at 2. Only the AMI curves show the expected pattern there. They stay above $0.16$ for both DBSCAN++ variants once $\varepsilon\ge0.69$, while the AMI of DBSCAN falls to about $0.05$ and below.
+
+$K$-center has its own weak spot at small $\varepsilon$: its ARI is practically zero for the 3 smallest values on Dry Bean, at most $0.016$ for the 6 smallest on HAR, and practically zero for the 9 smallest on SDSS17. The likely cause is the one discussed in Section~\ref{sec:weaknesses}: many of its points are isolated and pass the core-point test only when $\varepsilon$ is large. The wide range of DBSCAN++ is thus partly a shift towards larger $\varepsilon$, as already seen on Zoo.
+
+\begin{table}[!t]
+\centering
+\caption{Robustness on the new datasets: number of $\varepsilon$ values (out of 20) at which the score is at least half of the best score of DBSCAN in the sweep.}
+\label{tab:new_robustness}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+& \multicolumn{3}{c}{\textbf{ARI}} & \multicolumn{3}{c}{\textbf{AMI}} \\
+\cmidrule(lr){2-4} \cmidrule(lr){5-7}
+\textbf{Dataset} & \textbf{DBSCAN} & \textbf{Uni.} & \textbf{K-Cen.} & \textbf{DBSCAN} & \textbf{Uni.} & \textbf{K-Cen.} \\
+\midrule
+Dry Bean & 4 & 15 & \textbf{17} & 5 & \textbf{20} & 17 \\
+HAR      & 7 & \textbf{18} & 13 & 8 & \textbf{20} & 14 \\
+SDSS17   & \textbf{8} & 0 & 2 & 6 & \textbf{14} & 10 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \paragraph{Clustering quality}
-Uniform reaches the highest ARI ($0.381$) and AMI ($0.530$). $K$-center only matches DBSCAN in ARI ($0.276$) but has a higher AMI ($0.509$ against $0.446$). The remaining metrics are less favorable to Uniform: its accuracy is slightly below that of DBSCAN, its silhouette is negative, and it returns 50 clusters for 7 varieties (Table~\ref{tab:new_dry_bean}). DBSCAN leaves 3{,}025 points (30\%) as noise, while the DBSCAN++ variants assign everything. In view of ablation A2, the higher scores of DBSCAN++ should therefore not be read as evidence that subsampling alone improves the partition.
+Each algorithm has the highest ARI on one dataset (Table~\ref{tab:new_results}): Uniform on Dry Bean ($0.381$), $K$-center on HAR ($0.354$) and DBSCAN on SDSS17 ($0.184$). At the selected $\varepsilon$, $K$-center has a higher AMI than DBSCAN on all three datasets and Uniform on two. On SDSS17 this depends on the selection rule, since DBSCAN reaches an AMI of $0.215$ at a slightly smaller $\varepsilon$, above the best value of both variants. The internal metrics often disagree with the external ones, and Uniform returns far too many clusters everywhere (39 to 52 for 3 to 7 classes). DBSCAN leaves 18--30\% of the points as noise while the DBSCAN++ variants assign everything, so in view of ablation A2 the higher scores of DBSCAN++ should not be read as evidence that subsampling alone improves the partition.
 
-Figure~\ref{fig:new_pca} shows why all scores remain moderate: several varieties touch each other in feature space. DBSCAN merges three of them (Dermason, Seker and Sira) into one large cluster, and Uniform does the same at its best $\varepsilon$. Bombay is the only variety that is clearly isolated, but it is also sparse: DBSCAN clusters just 10 of its 384 beans and labels the others as noise. $K$-center avoids the large merge and returns 14 clusters. A likely reason is the one given in Section~\ref{sec:weaknesses}, namely that its core points are too far apart to be linked, but we did not record the number of core points in this experiment and cannot confirm it.
+Figure~\ref{fig:new_pca} shows why the scores remain moderate. On \emph{Dry Bean}, several varieties touch each other in feature space. DBSCAN merges three of them (Dermason, Seker and Sira) into one large cluster, and Uniform does the same at its best $\varepsilon$. Bombay is the only variety that is clearly isolated, but it is also sparse: DBSCAN clusters just 10 of its 384 beans and labels the others as noise. $K$-center avoids the large merge and returns 14 clusters.
+
+On \emph{HAR}, the data form two well-separated groups, static and walking activities, and density alone does not divide them much further. One DBSCAN cluster contains 97\% of the lying, sitting and standing samples, and most of the walking samples are either in a second cluster or noise. $K$-center puts practically all walking samples (4{,}513 of 4{,}536) into one cluster, but it also separates most of the lying samples from sitting and standing, although into several clusters, which is consistent with its higher scores.
+
+On \emph{SDSS17}, the three classes overlap strongly and no method recovers them. The best accuracy is $0.45$, whereas putting all points into a single cluster would already give $0.59$, the share of galaxies. DBSCAN finds one dominant group that mixes all classes. $K$-center isolates about half of the quasars (898 of 1{,}896) in an almost pure cluster but splits the galaxies. Two factors may explain why DBSCAN++ does worse here. The rule for $m$ gives only 93 points, the smallest ratio $m/n$ of the three datasets, and the best $\varepsilon$ of Uniform is the upper end of the sweep, so its true peak may lie outside the interval. In addition, two of the eight features are sky coordinates, which describe where an object is and not what it is, yet weigh as much as the others after standardization.
 
 \paragraph{Runtime}
-The speedup is small compared with the ratio $n/m\approx31$: Uniform is $1.2\times$ faster than DBSCAN, and $K$-center is about $5\times$ slower. This agrees with the replication, where Letters ($D=16$, $n=20{,}000$) gave $1.05\times$ and $0.22\times$. DBSCAN and $K$-center are timed only once at each $\varepsilon$, so these ratios are indicative.
+On Dry Bean and HAR the speedup is small compared with the ratios $n/m\approx31$ and $23$: Uniform is $1.3\times$ and $1.1\times$ faster than DBSCAN, and $K$-center is 5 to 7 times slower. This agrees with the replication, where Letters ($D=16$, $n=20{,}000$) gave $1.05\times$ and $0.22\times$. SDSS17 shows the opposite: Uniform is $16.7\times$ and $K$-center $10.1\times$ faster. This is the setting that favors DBSCAN++, with few dimensions and therefore a small $m$. The baseline also plays a part: DBSCAN takes 335\,ms on SDSS17 against 72--93\,ms on the other two, although $n$ is the same and $D$ is smaller. A likely reason is that scikit-learn's automatic rule uses a tree search for up to 15 features and brute force above, and the tree appears to be the slower option at this size. These ratios are indicative only, since DBSCAN and $K$-center are timed once at each $\varepsilon$ and each algorithm is timed at its own best $\varepsilon$.
 
 \subsubsection{Summary}
-On Dry Bean, the improved robustness to $\varepsilon$ is confirmed, the better peak ARI holds for Uniform only and is confounded with the assignment of noise points, and the speed advantage is marginal or absent at this size. A single dataset is not enough to generalize further. HAR ($D=561$) would test the behavior in very high dimension, and SDSS17 ($n\approx10^5$, $D=8$) would test a setting that should favor DBSCAN++ more, with more points and fewer features.
+The claims of the paper transfer only in part. The improved robustness to $\varepsilon$ is confirmed on Dry Bean and HAR but not on SDSS17, where it appears for AMI only. A higher peak ARI than DBSCAN is reached by one variant on Dry Bean and by the other on HAR, and it is confounded with the assignment of noise points. A large speedup appears only on the low-dimensional dataset, which is also the one where DBSCAN++ loses accuracy. This illustrates the trade-off controlled by $m$: the fewer points are tested, the larger the speedup and the higher the risk of missing structure. The main limits of this evaluation are the subsampling to $10{,}000$ points, the PCA applied to HAR, and the single value $p=0.2$.
 
 \section{Conclusions}
-This work studied DBSCAN++, which speeds up DBSCAN by testing the density of only $m$ of the $n$ points. We implemented the algorithm from scratch, replicated the main experiments of Jang \& Jiang~\cite{jang2019dbscanpp}, and added an ablation study and an evaluation on a new dataset.
+This work studied DBSCAN++, which speeds up DBSCAN by testing the density of only $m$ of the $n$ points. We implemented the algorithm from scratch, replicated the main experiments of Jang \& Jiang~\cite{jang2019dbscanpp}, and added an ablation study and an evaluation on three new datasets.
 
-The qualitative claims of the paper largely hold. DBSCAN++ gives usable results over a wider range of $\varepsilon$ on most datasets, including Dry Bean, which the authors did not consider. At shared parameters, its noise points contain those of DBSCAN and converge to them as $m$ grows. Its runtime advantage increases with $n$ and reaches $69\times$ at $n=2^{17}$ on low-dimensional synthetic data.
+The qualitative claims of the paper largely hold. DBSCAN++ gives usable results over a wider range of $\varepsilon$ on most datasets, including two of the three that the authors did not consider (Dry Bean and HAR, but not SDSS17). At shared parameters, its noise points contain those of DBSCAN and converge to them as $m$ grows. Its runtime advantage increases with $n$ and reaches $69\times$ at $n=2^{17}$ on low-dimensional synthetic data.
 
 The quantitative claims hold only in part. DBSCAN++ beats DBSCAN on 15 (Uniform) and 16 ($K$-center) of 22 metrics, fewer than in the paper, and it is faster on only 7 and 5 of 11 real datasets when compared with an optimized DBSCAN. The ablation adds an important qualification: in that setting, more than 80\% of the average gain in ARI comes from assigning every point to its nearest core point and not from subsampling. It also shows that $K$-center, despite its better coverage, can select points that are too far apart to be linked, in which case the method reduces to a nearest-prototype partition.
 
-In practice, we would recommend DBSCAN++ for large, low-dimensional datasets, or when $\varepsilon$ cannot be tuned carefully. Uniform initialization is the cheaper choice, while $K$-center is preferable when a deterministic result or an even coverage is needed and $m$ is small. For high-dimensional data, a well-optimized DBSCAN can be faster, and when outliers matter, DBSCAN++ should be run with noise kept.
+In practice, we would recommend DBSCAN++ for large, low-dimensional datasets, or when $\varepsilon$ cannot be tuned carefully. In low dimension, however, the rule for $m$ can select very few points: on SDSS17 a speedup of up to $17\times$ came with a lower ARI than DBSCAN. Uniform initialization is the cheaper choice, while $K$-center is preferable when a deterministic result or an even coverage is needed and $m$ is small. For high-dimensional data, a well-optimized DBSCAN can be faster, and when outliers matter, DBSCAN++ should be run with noise kept.
 
-Our study is limited by a Python implementation, by the modest size of most datasets, by a single new dataset, and by the use of ground-truth labels to select $\varepsilon$. Natural next steps are to evaluate the two remaining new datasets, to select the linking radius and $m$ from the data, and to replace the farthest-point rule with a seeding method that takes density into account.
+Our study is limited by a Python implementation, by the modest size of most datasets, by the reduction of the new datasets to $10{,}000$ points (and of HAR to 20 dimensions), and by the use of ground-truth labels to select $\varepsilon$. Natural next steps are to run SDSS17 at its full size and HAR without dimensionality reduction, to select the linking radius and $m$ from the data, and to replace the farthest-point rule with a seeding method that takes density into account.
 
 \bibliographystyle{plain}
 \bibliography{references}
